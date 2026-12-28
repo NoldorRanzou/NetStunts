@@ -2,6 +2,7 @@
 #define STUNTS_NET_PROTOCOL_H
 
 #include "../restunts/c/legacy.h"
+#include "net_files.h"
 #include <stddef.h>
 #include <string>
 #include <vector>
@@ -11,7 +12,7 @@
  * memory, so different platforms understand each other. Raise the version
  * whenever a message changes. */
 static const legacy_u32 NET_PROTOCOL_MAGIC = 0x4C4E5453UL; /* "STNL" */
-static const legacy_u16 NET_PROTOCOL_VERSION = 1U;
+static const legacy_u16 NET_PROTOCOL_VERSION = 2U;
 
 static const legacy_u8 NET_CHANNEL_RACE = 0U;
 static const legacy_u8 NET_CHANNEL_LOBBY = 1U;
@@ -21,12 +22,30 @@ static const legacy_u8 NET_MAX_PLAYERS = 8U;
 static const legacy_u8 NET_HOST_SLOT = 0U;
 static const size_t NET_MAX_TEXT_LENGTH = 24U;
 
+static const size_t NET_PROPOSAL_COUNT = 3U;
+/* Votes below the number of proposals choose one of them. */
+static const legacy_u8 NET_VOTE_RANDOM = 3U;
+static const legacy_u8 NET_VOTE_NONE = 255U;
+static const legacy_u8 NET_NO_SLOT = 255U;
+static const size_t NET_MAX_CAR_FILES = 8U;
+static const size_t NET_FILE_BLOCK_SIZE = 2048U;
+
 enum NetMessageType {
 	NET_MESSAGE_HELLO = 1,
 	NET_MESSAGE_WELCOME = 2,
 	NET_MESSAGE_REFUSED = 3,
-	NET_MESSAGE_PLAYER_JOINED = 4,
-	NET_MESSAGE_PLAYER_LEFT = 5,
+	/* Host to clients: the whole room, whenever something changes. */
+	NET_MESSAGE_ROOM = 4,
+	/* Client to host: car and vote. */
+	NET_MESSAGE_CHOICE = 5,
+	/* Host to clients: get these files and prepare this race. */
+	NET_MESSAGE_LOAD = 6,
+	/* Client to host. */
+	NET_MESSAGE_READY = 7,
+	NET_MESSAGE_RESULT = 8,
+	/* Both directions. */
+	NET_MESSAGE_FILE_REQUEST = 9,
+	NET_MESSAGE_FILE_BLOCK = 10,
 };
 
 enum NetRefusal {
@@ -34,9 +53,86 @@ enum NetRefusal {
 	NET_REFUSAL_FULL = 2,
 };
 
+enum NetPhase {
+	NET_PHASE_WAITING = 0,
+	NET_PHASE_VOTING = 1,
+	NET_PHASE_DRAW = 2,
+	NET_PHASE_LOADING = 3,
+	NET_PHASE_RACING = 4,
+	NET_PHASE_RESULTS = 5,
+	NET_PHASE_COUNT = 6,
+};
+
+enum NetOutcome {
+	NET_OUTCOME_NONE = 0,
+	NET_OUTCOME_FINISHED = 1,
+	NET_OUTCOME_OUT = 2,
+	NET_OUTCOME_COUNT = 3,
+};
+
+struct NetCarChoice {
+	/* Empty until the player chooses. */
+	std::string id;
+	legacy_u8 material;
+	legacy_u8 transmission;
+
+	NetCarChoice() : material(0), transmission(0)
+	{
+	}
+};
+
 struct NetPlayer {
 	legacy_u8 slot;
 	std::string name;
+	NetCarChoice car;
+	legacy_u8 vote;
+	/* False for somebody who entered during a race and waits for the next. */
+	bool racing;
+	bool ready;
+	legacy_u8 outcome;
+	/* Finish time with penalties, in simulation frames. */
+	legacy_u32 time;
+	legacy_u16 points;
+
+	NetPlayer()
+		: slot(0), vote(NET_VOTE_NONE), racing(false), ready(false), outcome(NET_OUTCOME_NONE),
+		  time(0), points(0)
+	{
+	}
+};
+
+struct NetRoom {
+	legacy_u8 phase;
+	/* Zero when the phase has no time limit. */
+	legacy_u16 seconds_left;
+	legacy_u16 race_id;
+	std::vector<std::string> proposals;
+	/* From the draw on: the track, and the player whose vote was drawn. */
+	legacy_u8 winner;
+	legacy_u8 winner_slot;
+	/* In slot order. */
+	std::vector<NetPlayer> players;
+
+	NetRoom()
+		: phase(NET_PHASE_WAITING), seconds_left(0), race_id(0), winner(NET_VOTE_NONE),
+		  winner_slot(NET_NO_SLOT)
+	{
+	}
+	const NetPlayer *player(legacy_u8 slot) const;
+	NetPlayer *player(legacy_u8 slot);
+};
+
+/* Everything that must be equal in all computers of a race. */
+struct NetRace {
+	legacy_u16 id;
+	legacy_u16 rules;
+	legacy_u8 frame_rate;
+	NetFileKey track;
+	std::vector<NetFileKey> cars;
+
+	NetRace() : id(0), rules(0), frame_rate(0)
+	{
+	}
 };
 
 /* One structure for all lobby messages; each type uses the fields it needs. */
@@ -46,14 +142,23 @@ struct NetMessage {
 	legacy_u8 slot;
 	legacy_u8 refusal;
 	std::string text;
-	std::vector<NetPlayer> players;
+	NetRoom room;
+	NetCarChoice car;
+	legacy_u8 vote;
+	NetRace race;
+	std::vector<NetFileKey> files;
+	legacy_u8 outcome;
+	legacy_u32 time;
+	NetFileKey file;
+	legacy_u32 offset;
+	NetBytes block;
 
-	NetMessage() : type(0), version(NET_PROTOCOL_VERSION), slot(0), refusal(0)
+	NetMessage()
+		: type(0), version(NET_PROTOCOL_VERSION), slot(0), refusal(0), vote(NET_VOTE_NONE),
+		  outcome(NET_OUTCOME_NONE), time(0), offset(0)
 	{
 	}
 };
-
-typedef std::vector<legacy_u8> NetBytes;
 
 NetBytes net_message_encode(const NetMessage &message);
 /* Accept only complete, well-formed messages with nothing left over. A HELLO

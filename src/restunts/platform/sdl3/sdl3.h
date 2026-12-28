@@ -15,6 +15,9 @@ legacy_int sdl3_enter_data_directory(const legacy_char *directory);
 void sdl3_platform_pump(void);
 /* Run a short, non-blocking update on every pump, including inside menus. */
 void sdl3_platform_set_network_update(void (*update)(void));
+/* Offer every event first to a screen that is not the game's own. It returns
+ * nonzero to keep the event for itself. NULL ends the arrangement. */
+void sdl3_platform_set_event_hook(legacy_u8 (*hook)(const SDL_Event *event));
 void sdl3_platform_delay(legacy_u32 milliseconds);
 #ifdef __EMSCRIPTEN__
 void sdl3_browser_yield_if_due(void);
@@ -35,6 +38,10 @@ void sdl3_video_refresh(void);
 /* A zero duration closes the full-output planning overlay. */
 void sdl3_video_planning_progress(legacy_u32 elapsed_ms, legacy_u32 duration_ms);
 SDL_Window *sdl3_video_window(void);
+/* Lend the whole window to another screen, in window pixels. Meanwhile the
+ * game's own frames stay hidden. */
+SDL_Renderer *sdl3_video_begin_overlay(void);
+void sdl3_video_end_overlay(void);
 void sdl3_video_window_to_game(legacy_f32 window_x, legacy_f32 window_y, legacy_f32 *x,
 							   legacy_f32 *y);
 void sdl3_video_game_to_window(legacy_f32 x, legacy_f32 y, legacy_f32 *window_x,

@@ -201,6 +201,15 @@ license is installed at share/licenses/restunts/ENet-LICENSE.
 https://github.com/lsalzman/enet
 
 
+Dear ImGui
+----------
+The screens of the online mode use Dear ImGui 1.93.1, copyright (c) 2014-2026
+Omar Cornut, under the MIT license. Its unmodified source and license are in
+third_party/imgui/; the license is installed at
+share/licenses/restunts/ImGui-LICENSE.
+https://github.com/ocornut/imgui
+
+
 puff raw DEFLATE decoder
 -----------------------
 SDL3 ZIP car loading uses puff from zlib v1.3.1, copyright Mark Adler.

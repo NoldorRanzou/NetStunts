@@ -14,6 +14,9 @@
 #endif
 #include "../dashboard.h"
 #include "../fileio.h"
+#ifdef RESTUNTS_ONLINE
+#include "../online_state.h"
+#endif
 #include "../game_input.h"
 #include "../memmgr.h"
 #include "../platform.h"
@@ -174,6 +177,12 @@ static legacy_s16 race_rewind_key_held(void)
 
 void race_update_rewind(struct RACE_REWIND_STATE *rewind)
 {
+#ifdef RESTUNTS_ONLINE
+	if (online_state.racing != 0) {
+		/* Going back in time would be an advantage over the others. */
+		return;
+	}
+#endif
 	if (rewind->active != 0) {
 		if (race_rewind_key_held() != 0) {
 			race_rewind_seek(rewind);

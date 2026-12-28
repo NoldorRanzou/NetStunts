@@ -8,6 +8,10 @@ const legacy_char TEXT_LAST = '~';
 const legacy_char TEXT_REPLACEMENT = '?';
 const legacy_u8 UTF8_CONTINUATION_MASK = 0xC0U;
 const legacy_u8 UTF8_CONTINUATION = 0x80U;
+const size_t MAX_FILE_NAME_LENGTH = 32U;
+const size_t TRANSMISSION_COUNT = 2U;
+const legacy_u8 PLAYER_RACING = 1U;
+const legacy_u8 PLAYER_READY = 2U;
 
 class Writer
 {
@@ -31,6 +35,39 @@ class Writer
 		std::string clean = net_clean_text(value);
 		u8(static_cast<legacy_u8>(clean.size()));
 		bytes.insert(bytes.end(), clean.begin(), clean.end());
+	}
+
+	void u16(legacy_u16 value)
+	{
+		number(value, LEGACY_WORD_BYTES);
+	}
+
+	void u32(legacy_u32 value)
+	{
+		number(value, LEGACY_DWORD_BYTES);
+	}
+
+	void car(const NetCarChoice &choice)
+	{
+		text(choice.id);
+		u8(choice.material);
+		u8(choice.transmission);
+	}
+
+	void file(const NetFileKey &key)
+	{
+		u8(static_cast<legacy_u8>(key.name.size()));
+		bytes.insert(bytes.end(), key.name.begin(), key.name.end());
+		u32(key.size);
+		u32(key.crc);
+	}
+
+	void files(const std::vector<NetFileKey> &keys)
+	{
+		u8(static_cast<legacy_u8>(keys.size()));
+		for (size_t index = 0; index < keys.size(); ++index) {
+			file(keys[index]);
+		}
 	}
 };
 
@@ -69,18 +106,90 @@ class Reader
 		return value;
 	}
 
-	std::string text()
+	legacy_u16 u16()
 	{
-		size_t length = u8();
-		if (!valid || length > NET_MAX_TEXT_LENGTH || size - offset < length) {
+		return static_cast<legacy_u16>(number(LEGACY_WORD_BYTES));
+	}
+
+	legacy_u32 u32()
+	{
+		return number(LEGACY_DWORD_BYTES);
+	}
+
+	/* A number below a limit. */
+	legacy_u8 below(size_t limit)
+	{
+		legacy_u8 value = u8();
+		if (value >= limit) {
 			valid = false;
-			return std::string();
 		}
-		std::string value(data + offset, data + offset + length);
-		offset += length;
-		if (value.empty() || value != net_clean_text(value)) {
+		return value;
+	}
+
+	std::string text(bool may_be_empty = false)
+	{
+		std::string value = characters(NET_MAX_TEXT_LENGTH);
+		if ((value.empty() && !may_be_empty) || value != net_clean_text(value)) {
 			valid = false;
 		}
+		return value;
+	}
+
+	NetCarChoice car(bool may_be_empty)
+	{
+		NetCarChoice choice;
+		choice.id = text(may_be_empty);
+		choice.material = u8();
+		choice.transmission = below(TRANSMISSION_COUNT);
+		if (!choice.id.empty() && !net_car_id_valid(choice.id)) {
+			valid = false;
+		}
+		return choice;
+	}
+
+	legacy_u8 vote()
+	{
+		legacy_u8 value = u8();
+		if (value > NET_VOTE_RANDOM && value != NET_VOTE_NONE) {
+			valid = false;
+		}
+		return value;
+	}
+
+	NetFileKey file()
+	{
+		NetFileKey key;
+		key.name = characters(MAX_FILE_NAME_LENGTH);
+		key.size = u32();
+		key.crc = u32();
+		if (!net_file_is_track(key) && !net_file_is_car(key)) {
+			valid = false;
+		}
+		return key;
+	}
+
+	std::vector<NetFileKey> car_files(size_t limit)
+	{
+		std::vector<NetFileKey> keys;
+		size_t count = below(limit + 1U);
+		for (size_t index = 0; valid && index < count; ++index) {
+			keys.push_back(file());
+			if (!net_file_is_car(keys.back())) {
+				valid = false;
+			}
+		}
+		return keys;
+	}
+
+	/* Everything up to the end of the message. */
+	NetBytes rest(size_t limit)
+	{
+		if (!valid || size == offset || size - offset > limit) {
+			valid = false;
+			return NetBytes();
+		}
+		NetBytes value(data + offset, data + size);
+		offset = size;
 		return value;
 	}
 
@@ -95,35 +204,103 @@ class Reader
 	}
 
 	private:
+	std::string characters(size_t limit)
+	{
+		size_t length = u8();
+		if (!valid || length > limit || size - offset < length) {
+			valid = false;
+			return std::string();
+		}
+		std::string value(data + offset, data + offset + length);
+		offset += length;
+		return value;
+	}
+
 	const legacy_u8 *data;
 	size_t size;
 	size_t offset;
 	bool valid;
 };
 
-void read_players(Reader *reader, NetMessage *message)
+void write_room(Writer *writer, const NetRoom &room)
 {
+	writer->u8(room.phase);
+	writer->u16(room.seconds_left);
+	writer->u16(room.race_id);
+	writer->u8(static_cast<legacy_u8>(room.proposals.size()));
+	for (size_t index = 0; index < room.proposals.size(); ++index) {
+		writer->text(room.proposals[index]);
+	}
+	writer->u8(room.winner);
+	writer->u8(room.winner_slot);
+	writer->u8(static_cast<legacy_u8>(room.players.size()));
+	for (size_t index = 0; index < room.players.size(); ++index) {
+		const NetPlayer &player = room.players[index];
+		writer->u8(player.slot);
+		writer->text(player.name);
+		writer->car(player.car);
+		writer->u8(player.vote);
+		writer->u8(static_cast<legacy_u8>((player.racing ? PLAYER_RACING : 0U) |
+										  (player.ready ? PLAYER_READY : 0U)));
+		writer->u8(player.outcome);
+		writer->u32(player.time);
+		writer->u16(player.points);
+	}
+}
+
+bool read_room(Reader *reader, NetRoom *room)
+{
+	room->phase = reader->below(NET_PHASE_COUNT);
+	room->seconds_left = reader->u16();
+	room->race_id = reader->u16();
+	size_t proposals = reader->below(NET_PROPOSAL_COUNT + 1U);
+	for (size_t index = 0; reader->ok() && index < proposals; ++index) {
+		room->proposals.push_back(reader->text());
+	}
+	room->winner = reader->u8();
+	room->winner_slot = reader->u8();
+	if ((room->winner != NET_VOTE_NONE && room->winner >= room->proposals.size()) ||
+		(room->winner_slot != NET_NO_SLOT && room->winner_slot >= NET_MAX_PLAYERS)) {
+		return false;
+	}
 	legacy_u8 count = reader->u8();
-	legacy_u32 used_slots = 0;
-	bool includes_receiver = false;
 	for (legacy_u8 index = 0; reader->ok() && index < count; ++index) {
 		NetPlayer player;
 		player.slot = reader->slot();
 		player.name = reader->text();
-		if (!reader->ok() || (used_slots & (1U << player.slot)) != 0) {
-			message->players.clear();
-			return;
+		player.car = reader->car(true);
+		player.vote = reader->vote();
+		legacy_u8 flags = reader->u8();
+		player.racing = (flags & PLAYER_RACING) != 0;
+		player.ready = (flags & PLAYER_READY) != 0;
+		player.outcome = reader->below(NET_OUTCOME_COUNT);
+		player.time = reader->u32();
+		player.points = reader->u16();
+		/* Slot order also rules out repeated slots. */
+		if (!room->players.empty() && player.slot <= room->players.back().slot) {
+			return false;
 		}
-		used_slots |= 1U << player.slot;
-		includes_receiver = includes_receiver || player.slot == message->slot;
-		message->players.push_back(player);
+		room->players.push_back(player);
 	}
-	if (!includes_receiver) {
-		message->players.clear();
-	}
+	return reader->ok();
 }
 
 } // namespace
+
+const NetPlayer *NetRoom::player(legacy_u8 slot) const
+{
+	for (size_t index = 0; index < players.size(); ++index) {
+		if (players[index].slot == slot) {
+			return &players[index];
+		}
+	}
+	return NULL;
+}
+
+NetPlayer *NetRoom::player(legacy_u8 slot)
+{
+	return const_cast<NetPlayer *>(static_cast<const NetRoom *>(this)->player(slot));
+}
 
 NetBytes net_message_encode(const NetMessage &message)
 {
@@ -131,29 +308,48 @@ NetBytes net_message_encode(const NetMessage &message)
 	writer.u8(message.type);
 	switch (message.type) {
 		case NET_MESSAGE_HELLO:
-			writer.number(NET_PROTOCOL_MAGIC, LEGACY_DWORD_BYTES);
-			writer.number(message.version, LEGACY_WORD_BYTES);
+			writer.u32(NET_PROTOCOL_MAGIC);
+			writer.u16(message.version);
 			writer.text(message.text);
 			break;
 		case NET_MESSAGE_WELCOME:
 			writer.u8(message.slot);
 			writer.text(message.text);
-			writer.u8(static_cast<legacy_u8>(message.players.size()));
-			for (size_t index = 0; index < message.players.size(); ++index) {
-				writer.u8(message.players[index].slot);
-				writer.text(message.players[index].name);
-			}
 			break;
 		case NET_MESSAGE_REFUSED:
 			writer.u8(message.refusal);
-			writer.number(message.version, LEGACY_WORD_BYTES);
+			writer.u16(message.version);
 			break;
-		case NET_MESSAGE_PLAYER_JOINED:
-			writer.u8(message.slot);
-			writer.text(message.text);
+		case NET_MESSAGE_ROOM:
+			write_room(&writer, message.room);
 			break;
-		case NET_MESSAGE_PLAYER_LEFT:
-			writer.u8(message.slot);
+		case NET_MESSAGE_CHOICE:
+			writer.car(message.car);
+			writer.u8(message.vote);
+			writer.files(message.files);
+			break;
+		case NET_MESSAGE_LOAD:
+			writer.u16(message.race.id);
+			writer.u16(message.race.rules);
+			writer.u8(message.race.frame_rate);
+			writer.file(message.race.track);
+			writer.files(message.race.cars);
+			break;
+		case NET_MESSAGE_READY:
+			writer.u16(message.race.id);
+			break;
+		case NET_MESSAGE_RESULT:
+			writer.u16(message.race.id);
+			writer.u8(message.outcome);
+			writer.u32(message.time);
+			break;
+		case NET_MESSAGE_FILE_REQUEST:
+			writer.file(message.file);
+			break;
+		case NET_MESSAGE_FILE_BLOCK:
+			writer.file(message.file);
+			writer.u32(message.offset);
+			writer.bytes.insert(writer.bytes.end(), message.block.begin(), message.block.end());
 			break;
 	}
 	return writer.bytes;
@@ -166,10 +362,10 @@ bool net_message_decode(const legacy_u8 *data, size_t size, NetMessage *message)
 	message->type = reader.u8();
 	switch (message->type) {
 		case NET_MESSAGE_HELLO:
-			if (reader.number(LEGACY_DWORD_BYTES) != NET_PROTOCOL_MAGIC) {
+			if (reader.u32() != NET_PROTOCOL_MAGIC) {
 				return false;
 			}
-			message->version = static_cast<legacy_u16>(reader.number(LEGACY_WORD_BYTES));
+			message->version = reader.u16();
 			if (reader.ok() && message->version != NET_PROTOCOL_VERSION) {
 				return true;
 			}
@@ -178,21 +374,46 @@ bool net_message_decode(const legacy_u8 *data, size_t size, NetMessage *message)
 		case NET_MESSAGE_WELCOME:
 			message->slot = reader.slot();
 			message->text = reader.text();
-			read_players(&reader, message);
-			if (message->players.empty()) {
-				return false;
-			}
 			break;
 		case NET_MESSAGE_REFUSED:
 			message->refusal = reader.u8();
-			message->version = static_cast<legacy_u16>(reader.number(LEGACY_WORD_BYTES));
+			message->version = reader.u16();
 			break;
-		case NET_MESSAGE_PLAYER_JOINED:
-			message->slot = reader.slot();
-			message->text = reader.text();
+		case NET_MESSAGE_ROOM:
+			if (!read_room(&reader, &message->room)) {
+				return false;
+			}
 			break;
-		case NET_MESSAGE_PLAYER_LEFT:
-			message->slot = reader.slot();
+		case NET_MESSAGE_CHOICE:
+			message->car = reader.car(false);
+			message->vote = reader.vote();
+			message->files = reader.car_files(NET_MAX_CAR_FILES);
+			break;
+		case NET_MESSAGE_LOAD:
+			message->race.id = reader.u16();
+			message->race.rules = reader.u16();
+			message->race.frame_rate = reader.u8();
+			message->race.track = reader.file();
+			if (!net_file_is_track(message->race.track)) {
+				return false;
+			}
+			message->race.cars = reader.car_files(NET_MAX_CAR_FILES * NET_MAX_PLAYERS);
+			break;
+		case NET_MESSAGE_READY:
+			message->race.id = reader.u16();
+			break;
+		case NET_MESSAGE_RESULT:
+			message->race.id = reader.u16();
+			message->outcome = reader.below(NET_OUTCOME_COUNT);
+			message->time = reader.u32();
+			break;
+		case NET_MESSAGE_FILE_REQUEST:
+			message->file = reader.file();
+			break;
+		case NET_MESSAGE_FILE_BLOCK:
+			message->file = reader.file();
+			message->offset = reader.u32();
+			message->block = reader.rest(NET_FILE_BLOCK_SIZE);
 			break;
 		default:
 			return false;

@@ -10,6 +10,23 @@
 extern "C" {
 #endif
 
+#define NET_STUNTS_NAME_SIZE 40U
+#define NET_STUNTS_PATH_SIZE 260U
+#define NET_STUNTS_CAR_ID_SIZE 5U
+
+/* What the game needs to start a race of the room. */
+struct NET_STUNTS_RACE {
+	legacy_u16 id;
+	legacy_u16 rules;
+	legacy_u8 frame_rate;
+	legacy_u8 material;
+	legacy_u8 transmission;
+	legacy_char car_id[NET_STUNTS_CAR_ID_SIZE];
+	/* File name with extension, and where to open it. */
+	legacy_char track_name[NET_STUNTS_NAME_SIZE];
+	legacy_char track_path[NET_STUNTS_PATH_SIZE];
+};
+
 /* Take the online options out of the arguments and open or join a room if they
  * ask for it. Returns zero after printing the reason when that is impossible. */
 legacy_int net_stunts_start(legacy_int *argc, legacy_char **argv);
@@ -20,6 +37,28 @@ void net_stunts_update(void);
 const legacy_char *net_stunts_changed_title(void);
 /* Say goodbye and close. Does nothing if the game is offline. */
 void net_stunts_stop(void);
+legacy_int net_stunts_online(void);
+
+/* Offer a track of this computer. The room proposes the host's tracks. */
+void net_stunts_add_track(const legacy_char *name, const legacy_char *path, const legacy_u8 *bytes,
+						  legacy_u32 size);
+/* The full name of a car, for the list of players. */
+void net_stunts_add_car_name(const legacy_char *id, const legacy_char *name);
+/* The rules that the races of this player's room will use. */
+void net_stunts_set_race_settings(legacy_u16 rules, legacy_u8 frame_rate);
+/* Add the files of a car that does not come with the game, then choose it. */
+void net_stunts_add_car_file(const legacy_char *name, const legacy_char *path,
+							 const legacy_u8 *bytes, legacy_u32 size);
+void net_stunts_choose_car(const legacy_char *id, legacy_u8 material, legacy_u8 transmission);
+/* True while the car of this player can still be changed. */
+legacy_int net_stunts_can_choose_car(void);
+
+/* True if this player must be driving now. */
+legacy_int net_stunts_racing(void);
+/* Fill in the race to drive. Returns zero if there is none. */
+legacy_int net_stunts_get_race(struct NET_STUNTS_RACE *race);
+/* The time counts simulation frames and includes penalties. */
+void net_stunts_finish_race(legacy_u16 id, legacy_int finished, legacy_u32 time);
 
 #ifdef __cplusplus
 }

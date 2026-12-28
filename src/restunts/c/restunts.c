@@ -32,6 +32,9 @@
 #include "legacy.h"
 #include "math/math.h"
 #include "memmgr.h"
+#ifdef RESTUNTS_ONLINE
+#include "online_state.h"
+#endif
 #include "menu/menu_internal.h"
 #include "platform.h"
 #include "race/race.h"
@@ -401,6 +404,13 @@ legacy_s16 run_main_menu_loop(legacy_s16 argc, legacy_s8 *argv[])
 #ifdef RESTUNTS_MULTI_REPLAY
 	if (startup_options.multi_replay_manifest != NULL) {
 		main_menu_run_multi_replay();
+	}
+#endif
+
+#ifdef RESTUNTS_ONLINE
+	/* Returns when the player leaves the room, and the game goes on alone. */
+	if (online_state.run_room != NULL) {
+		online_state.run_room();
 	}
 #endif
 

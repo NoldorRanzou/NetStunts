@@ -74,6 +74,7 @@ static legacy_u32 previous_classic_generation;
 static legacy_u64 last_present;
 static legacy_u8 palette_changed = true;
 static legacy_u8 drawing_frame;
+static legacy_u8 overlay_active;
 static legacy_u8 adaptive_frame;
 static legacy_u8 measured_frame;
 static legacy_u64 render_frame_started;
@@ -431,6 +432,23 @@ SDL_Window *sdl3_video_window(void)
 	return window;
 }
 
+SDL_Renderer *sdl3_video_begin_overlay(void)
+{
+	overlay_active = true;
+	SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+	return renderer;
+}
+
+void sdl3_video_end_overlay(void)
+{
+	overlay_active = false;
+	/* No page has this size, so the next frame restores its own scaling. */
+	presentation_width = 0;
+	presentation_height = 0;
+	SDL_HideCursor();
+	sdl3_video_present();
+}
+
 void sdl3_video_toggle_fullscreen(void)
 {
 	/* DOS already uses native fullscreen modes. SDL saves and restores the
@@ -720,7 +738,7 @@ void sdl3_video_present(void)
 		sdl3_video_planning_progress(planning_elapsed_ms, planning_duration_ms);
 		return;
 	}
-	if (window == NULL || drawing_frame) {
+	if (window == NULL || drawing_frame || overlay_active) {
 		return;
 	}
 #ifdef __DJGPP__
@@ -763,7 +781,7 @@ void sdl3_video_redraw(void)
 		sdl3_video_planning_progress(planning_elapsed_ms, planning_duration_ms);
 		return;
 	}
-	if (window == NULL) {
+	if (window == NULL || overlay_active) {
 		return;
 	}
 	if (surface_output) {

@@ -136,6 +136,7 @@ static legacy_u8 controller_vibration_enabled = true;
 #endif
 static legacy_u8 pumping;
 static void (*network_update)(void);
+static legacy_u8 (*event_hook)(const SDL_Event *event);
 static legacy_u8 soft_keyboard_captured;
 static legacy_u64 last_event_poll;
 /* One atomic packet keeps the filtered sensor axis and timestamp coherent. */
@@ -1109,6 +1110,11 @@ void sdl3_platform_set_network_update(void (*update)(void))
 	network_update = update;
 }
 
+void sdl3_platform_set_event_hook(legacy_u8 (*hook)(const SDL_Event *event))
+{
+	event_hook = hook;
+}
+
 void sdl3_platform_pump(void)
 {
 	if (sdl3_batch_mode) {
@@ -1152,6 +1158,9 @@ void sdl3_platform_pump(void)
 		SDL_GetTicks() != last_event_poll || SDL_HasEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
 	while (poll_events && SDL_PollEvent(&event)) {
 		if (sdl3_soft_keyboard_event(&event, sdl3_video_window())) {
+			continue;
+		}
+		if (event_hook != NULL && event_hook(&event)) {
 			continue;
 		}
 		switch (event.type) {

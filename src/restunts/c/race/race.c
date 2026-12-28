@@ -20,6 +20,9 @@
 #endif
 #include "../dashboard.h"
 #include "../fileio.h"
+#ifdef RESTUNTS_ONLINE
+#include "../online_state.h"
+#endif
 #include "../game_input.h"
 #include "../memmgr.h"
 #include "../platform.h"
@@ -336,6 +339,12 @@ static legacy_u16 race_handle_exit_request(struct RACE_VIEWPORT_CACHE *cache)
 #ifndef RESTUNTS_SDL3
 	(void)cache;
 #endif
+#ifdef RESTUNTS_ONLINE
+	if (online_state.racing != 0 && race_exit_request != 0) {
+		/* A race of a room ends for good, without the replay controls. */
+		return 1;
+	}
+#endif
 	if (race_exit_request != 0) {
 		if ((game_replay_mode != REPLAY_MODE_LIVE || state.game_end_event == CRASH_EVENT_EXIT) &&
 			race_exit_request != REPLAY_EXIT_REQUESTED) {
@@ -493,6 +502,11 @@ static void race_run_frames(struct RACE_VIEWPORT_CACHE *cache)
 #endif
 
 	while (1) {
+#ifdef RESTUNTS_ONLINE
+		if (online_state.racing != 0 && online_state.stop != 0) {
+			break;
+		}
+#endif
 #ifdef RESTUNTS_SDL3
 		sdl3_input_set_replay_active(game_replay_mode == REPLAY_MODE_PLAYBACK &&
 									 rewind.active == 0);
@@ -695,7 +709,12 @@ void run_game(void)
 	if (race_prepare_mode() == 0) {
 		return;
 	}
-	if (idle_expired == 0 && race_recorded_frames() == 0 && ghost_prepare_race() != 0) {
+	legacy_s16 ghost_allowed = 1;
+#ifdef RESTUNTS_ONLINE
+	ghost_allowed = online_state.racing == 0;
+#endif
+	if (ghost_allowed != 0 && idle_expired == 0 && race_recorded_frames() == 0 &&
+		ghost_prepare_race() != 0) {
 		replay_recording_flags = 0;
 		ghost_end_race();
 		show_dialog(DIALOG_TYPE_MESSAGE, DIALOG_NO_BACKGROUND_SAVE,

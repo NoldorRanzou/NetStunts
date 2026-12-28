@@ -18,6 +18,7 @@
 #endif
 #ifdef RESTUNTS_ONLINE
 #include "../../../net/NetStunts.h"
+#include "online.h"
 #endif
 #if defined(RESTUNTS_AUDIO_WORKER) && !defined(__DJGPP__) && defined(RESTUNTS_FULL)
 #include "audio_commands.h"
@@ -49,21 +50,6 @@ static void free_game_arguments(void)
 	free(game_arguments);
 	game_arguments = NULL;
 }
-
-#ifdef RESTUNTS_ONLINE
-static void update_online_session(void)
-{
-	net_stunts_update();
-	/* Take the title only when there is a window that can show it. */
-	SDL_Window *window = sdl3_video_window();
-	if (window != NULL) {
-		const legacy_char *title = net_stunts_changed_title();
-		if (title != NULL) {
-			SDL_SetWindowTitle(window, title);
-		}
-	}
-}
-#endif
 
 legacy_int sdl3_enter_data_directory(const legacy_char *directory)
 {
@@ -243,7 +229,7 @@ legacy_int main(legacy_int argc, legacy_char **argv)
 		fputs("Cannot register network cleanup\n", stderr);
 		return COMMAND_LINE_FAILURE;
 	}
-	sdl3_platform_set_network_update(update_online_session);
+	sdl3_online_install();
 #endif
 #if defined(__ANDROID__) || defined(__EMSCRIPTEN__)
 	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
