@@ -135,6 +135,7 @@ static SDL_AtomicInt controller_vibration_disabled;
 static legacy_u8 controller_vibration_enabled = true;
 #endif
 static legacy_u8 pumping;
+static void (*network_update)(void);
 static legacy_u8 soft_keyboard_captured;
 static legacy_u64 last_event_poll;
 /* One atomic packet keeps the filtered sensor axis and timestamp coherent. */
@@ -1103,6 +1104,11 @@ JNIEXPORT jboolean JNICALL Java_org_restunts_android_GameActivity_requestRemoteS
 }
 #endif
 
+void sdl3_platform_set_network_update(void (*update)(void))
+{
+	network_update = update;
+}
+
 void sdl3_platform_pump(void)
 {
 	if (sdl3_batch_mode) {
@@ -1116,6 +1122,9 @@ void sdl3_platform_pump(void)
 #if defined(RESTUNTS_AUDIO_WORKER) && !defined(__DJGPP__)
 	sdl3_audio_command_pump();
 #endif
+	if (network_update != NULL) {
+		network_update();
+	}
 	input_open_devices();
 	sdl3_touch_sync_game();
 #ifdef __EMSCRIPTEN__

@@ -193,6 +193,14 @@ and source hashes are also recorded in MCMU.json and READMCMU.TXT. These
 changes do not imply endorsement by the source author.
 
 
+ENet
+----
+The online mode uses ENet 1.3.18, copyright (c) 2002-2024 Lee Salzman, under the
+MIT license. Its unmodified source and license are in third_party/enet/; the
+license is installed at share/licenses/restunts/ENet-LICENSE.
+https://github.com/lsalzman/enet
+
+
 puff raw DEFLATE decoder
 -----------------------
 SDL3 ZIP car loading uses puff from zlib v1.3.1, copyright Mark Adler.

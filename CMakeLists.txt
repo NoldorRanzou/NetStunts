@@ -554,6 +554,7 @@ if(CMAKE_SYSTEM_NAME MATCHES "^(Windows|Linux|Darwin)$")
     target_sources(restunts PRIVATE ${platform}/recomplauncher.c)
     target_compile_definitions(restunts PRIVATE RESTUNTS_RECOMPLAUNCHER)
 endif()
+include(cmake/net.cmake)
 if(ANDROID AND TARGET mt32emu)
     # JNI exports have no static call sites; retain their object in libmain.
     target_sources(restunts PRIVATE ${platform}/mt32_roms_jni.cpp)

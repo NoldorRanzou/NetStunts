@@ -42,6 +42,12 @@ static const legacy_s8 command_line_help[] = COMMAND_LINE_NEWLINE
 	(defined(RESTUNTS_DOS16) && defined(RESTUNTS_FULL))
 	"  --data-dir DIR   Read game data and saves in DIR; must be first." COMMAND_LINE_NEWLINE
 #endif
+#ifdef RESTUNTS_ONLINE
+	"  -host PORT       Create an online room on this UDP port." COMMAND_LINE_NEWLINE
+	"  -connect ADDRESS:PORT  Enter an online room." COMMAND_LINE_NEWLINE
+	"  -name NAME       Your name in the room." COMMAND_LINE_NEWLINE
+	"  -room NAME       Name of the room you create; needs -host." COMMAND_LINE_NEWLINE
+#endif
 	"  --nointro        Skip the startup intro." COMMAND_LINE_NEWLINE
 	"  --nosound        Alias for /ns; overrides sound mode regardless of "
 	"order." COMMAND_LINE_NEWLINE

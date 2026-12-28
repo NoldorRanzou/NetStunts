@@ -136,5 +136,7 @@ to set the initial driving input device in the desktop game. The option name
 and value are case-insensitive. Supply it once. The in-game Options menu can
 still change the driving input device during play.
 
+See [online mode](online.md) for `-host`, `-connect`, `-name` and `-room`.
+
 See [Android](android.md), [web](wasm.md), [Amiga](amiga.md), and
 [SDL3](sdl3.md) for platform controls and build instructions.

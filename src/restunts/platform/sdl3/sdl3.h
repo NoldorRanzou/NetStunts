@@ -13,6 +13,8 @@ extern legacy_s32 sdl3_batch_mode;
 
 legacy_int sdl3_enter_data_directory(const legacy_char *directory);
 void sdl3_platform_pump(void);
+/* Run a short, non-blocking update on every pump, including inside menus. */
+void sdl3_platform_set_network_update(void (*update)(void));
 void sdl3_platform_delay(legacy_u32 milliseconds);
 #ifdef __EMSCRIPTEN__
 void sdl3_browser_yield_if_due(void);
