@@ -366,6 +366,9 @@ extern legacy_s16 get_track_route_point(legacy_s16 car_route_index, struct VECTO
 extern void init_carstate_from_simd(struct CARSTATE *carstate, struct SIMD *simd,
 									legacy_s8 transmission, legacy_s32 posX, legacy_s32 posY,
 									legacy_s32 posZ, legacy_s16 track_angle);
+/* Put a car in one of the eight places behind the finish line. */
+extern void init_car_on_grid(struct CARSTATE *carstate, struct SIMD *simd, legacy_s8 transmission,
+							 legacy_u8 place);
 extern void init_game_state(legacy_s16 initialization_mode);
 extern void init_game_state_with_frame_rate(legacy_u16 frame_rate);
 extern void init_game_state_with_frame_rate_byte(legacy_u16 frame_rate);

@@ -10,8 +10,13 @@ struct ONLINE_STATE {
 	legacy_u8 racing;
 	/* Nonzero when the room ended that race and it must close. */
 	legacy_u8 stop;
-	/* Shows the room until the player leaves it. NULL when playing alone. */
-	void (*run_room)(void);
+	/* Place of this player at the start, from 0 to 7. */
+	legacy_u8 grid_place;
+	/* Nonzero when the program starts directly inside a room. */
+	legacy_u8 starts_in_room;
+	/* Shows the online screens until the player goes back to the main menu.
+	 * NULL if this program has no online mode. */
+	void (*run_menu)(void);
 };
 
 extern struct ONLINE_STATE online_state;

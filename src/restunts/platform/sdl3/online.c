@@ -18,6 +18,7 @@
 #include "../../c/gamestate.h"
 #include "../../c/keyboard.h"
 #include "../../c/memmgr.h"
+#include "../../c/online_cars.h"
 #include "../../c/online_state.h"
 #include "../../c/owoot/owoot.h"
 #include "../../c/physics/physics_internal.h"
@@ -25,6 +26,7 @@
 #include "../../c/race/race.h"
 #include "../../c/race/race_route.h"
 #include "../../c/race/race_stats.h"
+#include "../../c/replay/multi_replay_capture.h"
 #include "../../c/replay/replay.h"
 #include "../../c/resource.h"
 #include "../../c/startup_internal.h"
@@ -44,6 +46,8 @@
 #define ONLINE_MAX_FILE_BYTES 0x400000L
 #define ONLINE_RULE_COUNT 7U
 #define ONLINE_OPTION_COUNT (ONLINE_RULE_COUNT + 1U)
+/* Replaces a received car that this game cannot load. */
+#define ONLINE_SPARE_CAR "COUN"
 
 static legacy_u8 choosing_car;
 
@@ -257,6 +261,116 @@ static void online_apply_rules(legacy_u16 rules)
 	configure_owoot(ONLINE_OPTION_COUNT, options);
 }
 
+/* The player whose car files are being loaded. */
+static legacy_u8 online_file_slot;
+
+static legacy_u8 online_file_exists(const legacy_s8 *path)
+{
+	legacy_u16 handle = dos_file_open(path, DOS_FILE_OPEN_EXISTING);
+	if (handle == 0) {
+		return false;
+	}
+	dos_file_close(handle);
+	return true;
+}
+
+/* Find a file of a received car, which can also be inside its archive. */
+static legacy_u16 online_find_car_file(const legacy_s8 *filename,
+									   legacy_s8 path[FILE_CAR_PATH_SIZE])
+{
+	legacy_char name[NET_STUNTS_NAME_SIZE];
+	legacy_char source[NET_STUNTS_PATH_SIZE];
+	for (legacy_u32 index = 0; net_stunts_rival_file(online_file_slot, index, name, source);
+		 index++) {
+		const legacy_char *extension = strrchr(name, '.');
+		if (SDL_strcasecmp(name, (const legacy_char *)filename) == 0) {
+			SDL_strlcpy((legacy_char *)path, source, FILE_CAR_PATH_SIZE);
+		} else if (extension != NULL && SDL_strcasecmp(extension, ".zip") == 0) {
+			SDL_snprintf((legacy_char *)path, FILE_CAR_PATH_SIZE, "%s/%s", source,
+						 (const legacy_char *)filename);
+		} else {
+			continue;
+		}
+		if (online_file_exists(path)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static void online_select_car_files(const struct ONLINE_CAR *car)
+{
+	legacy_char name[NET_STUNTS_NAME_SIZE];
+	legacy_char path[NET_STUNTS_PATH_SIZE];
+	/* The cars of the original game are already installed. */
+	legacy_u8 received =
+		car != NULL && !car->uses_spare && net_stunts_rival_file(car->slot, 0, name, path);
+	online_file_slot = received ? car->slot : 0;
+	file_car_set_finder(received ? online_find_car_file : NULL);
+}
+
+/* Read the measures of the car, after making sure that it has what the game
+ * takes for granted. A damaged file of another player must not close the game. */
+static legacy_u8 online_load_car(struct ONLINE_CAR *car)
+{
+	static const legacy_char *const shapes[] = {"car0", "car1", "car2"};
+	if (!multi_replay_car_available(car->pose.id)) {
+		return false;
+	}
+	legacy_s8 name[] = "car????";
+	memcpy(name + sizeof("car") - 1U, car->pose.id, FILE_CAR_ID_LENGTH);
+	void far *resource = file_load_resfile(name);
+	const legacy_u8 far *simd = (const legacy_u8 far *)locate_shape_nofatal(resource, "simd");
+	legacy_u8 complete = simd != NULL && simd_decode(&car->pose.simd, simd) != 0;
+	car->pose.simd.aerorestable = NULL;
+	unload_resource(resource);
+
+	legacy_s8 model_name[] = "st????";
+	memcpy(model_name + sizeof("st") - 1U, car->pose.id, FILE_CAR_ID_LENGTH);
+	legacy_s8 far *model = file_load_3dres(model_name);
+	for (size_t index = 0; index < SDL_arraysize(shapes); index++) {
+		complete =
+			complete && locate_shape_nofatal(model, (const legacy_s8 *)shapes[index]) != NULL;
+	}
+	mmgr_release(model);
+	return complete;
+}
+
+/* Put the cars of the other players on their places. */
+static void online_prepare_cars(void)
+{
+	struct NET_STUNTS_RIVAL rivals[NET_STUNTS_MAX_RIVALS];
+	legacy_u32 count = net_stunts_get_rivals(rivals);
+	online_cars.count = 0;
+	online_cars.select_files = online_select_car_files;
+	for (legacy_u32 index = 0; index < count; index++) {
+		struct ONLINE_CAR *car = &online_cars.cars[online_cars.count];
+		SDL_zerop(car);
+		car->slot = rivals[index].slot;
+		car->pose.material = (legacy_s8)rivals[index].material;
+		SDL_strlcpy((legacy_char *)car->name, rivals[index].name, sizeof(car->name));
+		memcpy(car->pose.id, rivals[index].car_id, FILE_CAR_ID_LENGTH);
+		online_select_car_files(car);
+		legacy_u8 loaded = online_load_car(car);
+		if (!loaded) {
+			/* A slot without files uses the installed cars. */
+			SDL_Log("The car %s of %s cannot be loaded", rivals[index].car_id, rivals[index].name);
+			online_select_car_files(NULL);
+			memcpy(car->pose.id, ONLINE_SPARE_CAR, FILE_CAR_ID_LENGTH);
+			car->uses_spare = true;
+			loaded = online_load_car(car);
+		}
+		online_select_car_files(NULL);
+		if (loaded) {
+			init_car_on_grid(&car->pose.state, &car->pose.simd,
+							 rivals[index].transmission != 0 ? TRANSMISSION_AUTOMATIC
+															 : TRANSMISSION_MANUAL,
+							 rivals[index].grid_place);
+			online_cars.count++;
+		}
+	}
+}
+
 static void online_run_race(const struct NET_STUNTS_RACE *race)
 {
 	const struct GAMEINFO own_config = gameconfig;
@@ -278,15 +392,22 @@ static void online_run_race(const struct NET_STUNTS_RACE *race)
 	idle_expired = 0;
 	check_input();
 	waitflag = STARTUP_WAITING_MESSAGE_Y;
+	if (is_audioloaded != 0) {
+		/* The race needs the memory of the music of the menu. */
+		audio_unload();
+	}
 	if (online_load_track(race->track_name, (const legacy_s8 *)race->track_path)) {
 		cvxptr = mmgr_alloc_resbytes("cvx", sizeof(struct GAMESTATE) * GAMESTATE_CHECKPOINT_COUNT);
+		online_state.racing = true;
+		online_state.grid_place = race->grid_place;
 		init_game_state(GAMESTATE_INIT_RESET_CHECKPOINTS);
+		online_prepare_cars();
 		gameconfig.game_recordedframes = 0;
 		extended_menu_begin_track_recording();
 		show_waiting();
-		online_state.racing = true;
 		run_game();
 		online_state.racing = false;
+		online_cars.count = 0;
 		finished = state.game_end_event == CRASH_EVENT_FINISH;
 		time = extended_highscore_player_finish((legacy_u16)gState_total_finish_time);
 		mmgr_release(cvxptr);
@@ -299,7 +420,8 @@ static void online_run_race(const struct NET_STUNTS_RACE *race)
 	online_apply_rules(own_rules);
 }
 
-static enum NET_LOBBY_ACTION online_run_lobby(void)
+/* Show a screen of the online mode until the player decides something. */
+static enum NET_LOBBY_ACTION online_run_screen(enum NET_LOBBY_ACTION (*draw_frame)(void))
 {
 	enum NET_LOBBY_ACTION action;
 	SDL_Renderer *renderer = sdl3_video_begin_overlay();
@@ -308,7 +430,7 @@ static enum NET_LOBBY_ACTION online_run_lobby(void)
 	do {
 		sdl3_platform_delay(ONLINE_LOBBY_DELAY_MS);
 		sdl3_platform_pump();
-		action = net_lobby_frame();
+		action = draw_frame();
 	} while (action == NET_LOBBY_STAY);
 	sdl3_platform_set_event_hook(NULL);
 	net_lobby_close();
@@ -318,6 +440,7 @@ static enum NET_LOBBY_ACTION online_run_lobby(void)
 
 static void online_run_room(void)
 {
+	sdl3_platform_set_network_update(online_update);
 	online_name_cars();
 	online_offer_tracks();
 	net_stunts_set_race_settings(driving_rules_current(), (legacy_u8)configured_frame_rate);
@@ -325,7 +448,7 @@ static void online_run_room(void)
 	enum NET_LOBBY_ACTION action;
 	do {
 		struct NET_STUNTS_RACE race;
-		action = online_run_lobby();
+		action = online_run_screen(net_lobby_frame);
 		if (action == NET_LOBBY_CHOOSE_CAR) {
 			online_run_car_menu();
 		} else if (action == NET_LOBBY_RACE && net_stunts_get_race(&race)) {
@@ -335,16 +458,35 @@ static void online_run_room(void)
 	net_stunts_stop();
 	sdl3_platform_set_network_update(NULL);
 	SDL_SetWindowTitle(sdl3_video_window(), ONLINE_WINDOW_TITLE);
-	/* The menu starts with its own track. */
-	strcpy(gameconfig.game_trackname, "DEFAULT");
-	extended_track_unload();
-	extended_track_clear_name();
+}
+
+/* Leaving a room returns to the screen that opens rooms. */
+static void online_run_menu(void)
+{
+	/* The menu restores the track itself, but not its name. */
+	legacy_s8 own_track[sizeof(gameconfig.game_trackname)];
+	memcpy(own_track, gameconfig.game_trackname, sizeof(own_track));
+	while (net_stunts_online() || online_run_screen(net_lobby_menu_frame) == NET_LOBBY_ENTER) {
+		online_run_room();
+	}
+	if (online_state.starts_in_room) {
+		/* The main menu has not been open yet, and starts with its own track. */
+		online_state.starts_in_room = false;
+		strcpy(gameconfig.game_trackname, "DEFAULT");
+		extended_track_unload();
+		extended_track_clear_name();
+	} else {
+		memcpy(gameconfig.game_trackname, own_track, sizeof(own_track));
+	}
+	check_input();
 }
 
 void sdl3_online_install(void)
 {
-	if (net_stunts_online()) {
-		online_state.run_room = online_run_room;
+	online_state.run_menu = online_run_menu;
+	online_state.starts_in_room = net_stunts_online() != 0;
+	if (online_state.starts_in_room) {
+		/* The room must answer while the game loads. */
 		sdl3_platform_set_network_update(online_update);
 	}
 }

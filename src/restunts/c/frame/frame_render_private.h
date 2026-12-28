@@ -47,6 +47,9 @@ extern const struct GAMESTATE *frame_state;
 #ifdef RESTUNTS_MULTI_REPLAY
 const struct MULTI_REPLAY_CAR *frame_viewed_multi_replay_car(void);
 legacy_s16 frame_multi_replay_load(void);
+/* Whether there are cars besides those of the player and the opponent. */
+legacy_s16 frame_multi_replay_has_cars(void);
+legacy_s16 frame_multi_replay_car_drawn(size_t index);
 void frame_multi_replay_free(void);
 void frame_multi_replay_begin_interpolation(legacy_u32 lag);
 void frame_multi_replay_end_interpolation(void);
@@ -59,6 +62,9 @@ void frame_multi_replay_draw_explosions(struct RECTANGLE *cliprect);
 void frame_multi_replay_add_shadows(const struct FRAME_CAMERA *camera);
 void frame_draw_explosion(struct RECTANGLE *bounds, struct RECTANGLE *cliprect,
 						  legacy_s16 explosion_index);
+#ifdef RESTUNTS_ONLINE
+void frame_online_draw_names(const struct FRAME_CAMERA *camera, const struct RECTANGLE *cliprect);
+#endif
 #endif
 
 struct FRAME_CAR_RENDER {

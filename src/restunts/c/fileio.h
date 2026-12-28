@@ -31,6 +31,14 @@ extern "C" {
  * Loose game data takes priority over cars/, tracks/ and bundled replacement assets.
  * SDL3 car archives follow loose car resources within each search directory. */
 void file_car_set_base(const legacy_s8 *directory);
+#ifdef RESTUNTS_SDL3
+/* Take every car resource from this function instead of the search directories,
+ * so a car received from another player cannot mix with an installed one. The
+ * function returns zero if the car lacks that file. NULL ends the replacement. */
+typedef legacy_u16 (*FILE_CAR_FINDER)(const legacy_s8 *filename,
+									  legacy_s8 path[FILE_CAR_PATH_SIZE]);
+void file_car_set_finder(FILE_CAR_FINDER finder);
+#endif
 legacy_u16 file_find_car_ids(legacy_s8 car_ids[][FILE_CAR_ID_BUFFER_SIZE], legacy_u16 capacity);
 /* Resolve classic/extended tracks and score sidecars using the car root order.
  * Explicit paths other than ./ retain their original behavior. */

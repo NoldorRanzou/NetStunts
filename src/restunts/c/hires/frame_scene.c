@@ -26,7 +26,7 @@ static legacy_u8 frame_hires_dynamic_tile(const struct FRAME_TILE *tile,
 										  const struct FRAME_CAR_RENDER *cars)
 {
 #ifdef RESTUNTS_MULTI_REPLAY
-	if (multi_replay_is_active() && frame_multi_replay_tile_has_car(tile)) {
+	if (frame_multi_replay_has_cars() && frame_multi_replay_tile_has_car(tile)) {
 		return 1;
 	}
 #endif

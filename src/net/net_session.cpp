@@ -69,6 +69,7 @@ bool NetSession::open_host(std::string *error)
 	rules->set_tracks(tracks);
 	rules->set_race_settings(driving_rules, frame_rate);
 	own_slot = rules->join(settings.name);
+	rules->use_test_drivers(settings.test_drivers);
 	send_choice();
 	room_name = settings.room;
 	set_state(NET_SESSION_HOSTING);
@@ -252,9 +253,11 @@ void NetSession::finish_race(legacy_u16 race_id, bool finished, legacy_u32 time)
 
 bool NetSession::race_uses(const NetFileKey &key) const
 {
-	return current_race.track == key ||
-		   std::find(current_race.cars.begin(), current_race.cars.end(), key) !=
-			   current_race.cars.end();
+	bool found = current_race.track == key;
+	for (size_t index = 0; !found && index < current_race.cars.size(); ++index) {
+		found = current_race.cars[index].file == key;
+	}
+	return found;
 }
 
 std::vector<NetFileKey> NetSession::missing_files() const
@@ -264,8 +267,8 @@ std::vector<NetFileKey> NetSession::missing_files() const
 		missing.push_back(current_race.track);
 	}
 	for (size_t index = 0; index < current_race.cars.size(); ++index) {
-		if (!files.find(current_race.cars[index])) {
-			missing.push_back(current_race.cars[index]);
+		if (!files.find(current_race.cars[index].file)) {
+			missing.push_back(current_race.cars[index].file);
 		}
 	}
 	return missing;
@@ -275,7 +278,7 @@ void NetSession::download_progress(legacy_u32 *received, legacy_u32 *total) cons
 {
 	*total = current_race.track.size;
 	for (size_t index = 0; index < current_race.cars.size(); ++index) {
-		*total += current_race.cars[index].size;
+		*total += current_race.cars[index].file.size;
 	}
 	*received = *total;
 	std::vector<NetFileKey> missing = missing_files();

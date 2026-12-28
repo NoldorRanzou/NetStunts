@@ -157,16 +157,23 @@ void test_protocol()
 	load.race.id = 9;
 	load.race.rules = 5;
 	load.race.frame_rate = 20;
+	load.race.first_slot = 3;
 	load.race.track = file_key("MY TRACK.CSTRK", 5000);
-	load.race.cars.push_back(file_key("CARZZZZ.RES", 10));
+	load.race.cars.push_back(NetRaceCar());
+	load.race.cars[0].file = file_key("CARZZZZ.RES", 10);
+	load.race.cars[0].drivers = 0x81U;
 	read = check_message(load);
-	CHECK(read.race.track == load.race.track && read.race.cars == load.race.cars &&
-		  read.race.id == 9 && read.race.rules == 5 && read.race.frame_rate == 20);
+	CHECK(read.race.cars.size() == 1U && read.race.cars[0].file == load.race.cars[0].file &&
+		  read.race.cars[0].driven_by(0) && !read.race.cars[0].driven_by(1) &&
+		  read.race.cars[0].driven_by(7));
+	CHECK(read.race.track == load.race.track && read.race.id == 9 && read.race.rules == 5 &&
+		  read.race.frame_rate == 20 && read.race.grid_place(3) == 0 &&
+		  read.race.grid_place(2) == 7);
 	load.race.track = file_key("CARZZZZ.RES", 10);
 	bytes = net_message_encode(load);
 	CHECK(!net_message_decode(&bytes[0], bytes.size(), &read));
 
-	const legacy_u8 expected_hello[] = {1, 'S', 'T', 'N', 'L', 2, 0, 2, 'Y', 'o'};
+	const legacy_u8 expected_hello[] = {1, 'S', 'T', 'N', 'L', 3, 0, 2, 'Y', 'o'};
 	NetMessage hello;
 	hello.type = NET_MESSAGE_HELLO;
 	hello.text = "Yo";
@@ -418,6 +425,49 @@ void test_room_rules()
 	CHECK(wins[0] > 260U && wins[0] < 340U);
 }
 
+/* One real player can race alone against invented ones. */
+void test_test_drivers()
+{
+	const std::vector<NetFileKey> no_files;
+	NetRoomTimes times;
+	NetFileStore store(DOWNLOADS);
+	NetRoomHost room(1, times);
+	room.set_tracks(tracks_named({"A", "B"}));
+	room.use_test_drivers(true);
+	NetCarChoice car;
+	car.id = "VETT";
+	legacy_u32 now = 1000;
+	CHECK(room.join("Host") == 0);
+	room.choose(0, car, no_files, NET_VOTE_NONE);
+	room.update(now, &store);
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_VOTING && room.room().players.size() == NET_MAX_PLAYERS);
+	CHECK(room.room().player(0)->vote == NET_VOTE_NONE && room.room().seconds_left == 30);
+
+	/* A real player takes one of their places. */
+	CHECK(room.join("Real") == 7 && room.room().players.size() == NET_MAX_PLAYERS);
+	room.choose(7, car, no_files, NET_VOTE_RANDOM);
+	room.choose(0, car, no_files, 0);
+	room.update(now, &store);
+	now += times.voted;
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_DRAW);
+	now += times.draw;
+	room.update(now, &store);
+	legacy_u16 id = room.race().id;
+	room.ready(0, id);
+	room.ready(7, id);
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_RACING && room.room().player(6)->racing);
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_RACING);
+	room.finish(0, id, NET_OUTCOME_FINISHED, 100);
+	room.finish(7, id, NET_OUTCOME_OUT, 0);
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_RESULTS && room.room().player(0)->points == 10 &&
+		  room.room().player(1)->points == 0);
+}
+
 /* A whole race between two players who lack each other's files. */
 void test_race()
 {
@@ -524,6 +574,7 @@ int main()
 	}
 	test_files();
 	test_room_rules();
+	test_test_drivers();
 	test_room();
 	test_race();
 	const legacy_u8 garbage[] = {0xFF, 0, 1, 2};

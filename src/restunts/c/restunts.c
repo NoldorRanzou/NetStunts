@@ -182,42 +182,10 @@ static void init_main_input_state(void)
 	passed_security = 1; // set to 0 for the original copy protection
 }
 
-static legacy_s16 main_menu_select_race(legacy_s16 result, legacy_s8 *start_in_replay)
-{
-	if (result == -1) {
-		return -1;
-	} else if (result == 0) {
-		*start_in_replay = 0;
-	} else if (result == 1) {
-		check_input();
-		show_waiting();
-		run_car_menu(&gameconfig.game_playercarid[0], &gameconfig.game_playermaterial,
-					 &gameconfig.game_playertransmission, 0);
-		return 0;
-	} else if (result == 2) {
-		check_input();
-		show_waiting();
-		run_opponent_menu();
-		return 0;
-	} else if (result == 3) {
-		run_tracks_menu(0);
-		return 0;
-	} else if (result == 4) {
-		check_input();
-		show_waiting();
-		result = run_option_menu();
-		if (result == 0) {
-			return 0;
-		} else {
-			// Enter replay mode if the option-menu result is nonzero.
-			*start_in_replay = 1;
-		}
-	} else {
-		return 0;
-	}
-
-	return 1;
-}
+#ifdef RESTUNTS_ONLINE
+/* What the main menu returns for the sign of the online mode. */
+#define MAIN_MENU_ONLINE_RESULT 5
+#endif
 
 static void main_menu_backup_track(void)
 {
@@ -251,6 +219,51 @@ static void main_menu_restore_track(void)
 		track_directory[i] = track_and_directory_backup[i + TRACK_PRIMARY_PATH_OFFSET];
 		replay_directory[i] = track_and_directory_backup[i + TRACK_SECONDARY_PATH_OFFSET];
 	}
+}
+
+static legacy_s16 main_menu_select_race(legacy_s16 result, legacy_s8 *start_in_replay)
+{
+	if (result == -1) {
+		return -1;
+	} else if (result == 0) {
+		*start_in_replay = 0;
+	} else if (result == 1) {
+		check_input();
+		show_waiting();
+		run_car_menu(&gameconfig.game_playercarid[0], &gameconfig.game_playermaterial,
+					 &gameconfig.game_playertransmission, 0);
+		return 0;
+	} else if (result == 2) {
+		check_input();
+		show_waiting();
+		run_opponent_menu();
+		return 0;
+	} else if (result == 3) {
+		run_tracks_menu(0);
+		return 0;
+	} else if (result == 4) {
+		check_input();
+		show_waiting();
+		result = run_option_menu();
+		if (result == 0) {
+			return 0;
+		} else {
+			// Enter replay mode if the option-menu result is nonzero.
+			*start_in_replay = 1;
+		}
+#ifdef RESTUNTS_ONLINE
+	} else if (result == MAIN_MENU_ONLINE_RESULT) {
+		check_input();
+		main_menu_backup_track();
+		online_state.run_menu();
+		main_menu_restore_track();
+		return 0;
+#endif
+	} else {
+		return 0;
+	}
+
+	return 1;
 }
 
 static legacy_s16 main_menu_prepare_track(void)
@@ -408,9 +421,8 @@ legacy_s16 run_main_menu_loop(legacy_s16 argc, legacy_s8 *argv[])
 #endif
 
 #ifdef RESTUNTS_ONLINE
-	/* Returns when the player leaves the room, and the game goes on alone. */
-	if (online_state.run_room != NULL) {
-		online_state.run_room();
+	if (online_state.starts_in_room != 0) {
+		online_state.run_menu();
 	}
 #endif
 

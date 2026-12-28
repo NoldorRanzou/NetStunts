@@ -84,6 +84,23 @@ static legacy_u16 race_prepare_mode(void)
 	return 1;
 }
 
+/* The race begins with the car driving out of a truck. */
+static void race_enter_truck(void)
+{
+	state.playerstate.car_position.lx =
+		LEGACY_S32_WRAP_ADD(state.playerstate.car_position.lx,
+							LEGACY_S32_SHL((legacy_s32)multiply_and_scale(
+											   sin_fast(track_angle), RACE_START_POSITION_DISTANCE),
+										   RACE_START_POSITION_SCALE_SHIFT));
+	state.playerstate.car_position.lz =
+		LEGACY_S32_WRAP_ADD(state.playerstate.car_position.lz,
+							LEGACY_S32_SHL((legacy_s32)multiply_and_scale(
+											   cos_fast(track_angle), RACE_START_POSITION_DISTANCE),
+										   RACE_START_POSITION_SCALE_SHIFT));
+	state.playerstate.car_position.ly =
+		LEGACY_S32_WRAP_ADD(state.playerstate.car_position.ly, RACE_START_CAMERA_HEIGHT_OFFSET);
+}
+
 static void race_initialize_state(void)
 {
 #ifdef RESTUNTS_SDL3
@@ -133,18 +150,16 @@ static void race_initialize_state(void)
 			mouse_minmax_position(mouse_driving_enabled);
 			game_replay_mode = REPLAY_MODE_PAUSED;
 
-			state.playerstate.car_position.lx = LEGACY_S32_WRAP_ADD(
-				state.playerstate.car_position.lx,
-				LEGACY_S32_SHL((legacy_s32)multiply_and_scale(sin_fast(track_angle),
-															  RACE_START_POSITION_DISTANCE),
-							   RACE_START_POSITION_SCALE_SHIFT));
-			state.playerstate.car_position.lz = LEGACY_S32_WRAP_ADD(
-				state.playerstate.car_position.lz,
-				LEGACY_S32_SHL((legacy_s32)multiply_and_scale(cos_fast(track_angle),
-															  RACE_START_POSITION_DISTANCE),
-							   RACE_START_POSITION_SCALE_SHIFT));
-			state.playerstate.car_position.ly = LEGACY_S32_WRAP_ADD(
-				state.playerstate.car_position.ly, RACE_START_CAMERA_HEIGHT_OFFSET);
+#ifdef RESTUNTS_ONLINE
+			if (online_state.racing != 0) {
+				/* The truck would cover the other places of the start. */
+				race_start_sequence_state = RACE_START_SEQUENCE_INACTIVE;
+				game_replay_mode = REPLAY_MODE_LIVE;
+			} else
+#endif
+			{
+				race_enter_truck();
+			}
 			replay_recording_flags = REPLAY_RECORDING_ACTIVE_FLAG;
 		} else {
 			game_replay_mode = REPLAY_MODE_PLAYBACK;

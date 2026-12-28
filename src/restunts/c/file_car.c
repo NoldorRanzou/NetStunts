@@ -195,6 +195,19 @@ static legacy_u16 file_car_path(legacy_u16 root, const legacy_s8 *filename,
 }
 
 #ifdef RESTUNTS_SDL3
+static FILE_CAR_FINDER file_car_finder;
+
+void file_car_set_finder(FILE_CAR_FINDER finder)
+{
+	file_car_finder = finder;
+}
+
+legacy_u16 file_car_is_replaced(const legacy_s8 *filename)
+{
+	legacy_u16 stem_length;
+	return file_car_finder != 0 && file_car_family(filename, &stem_length) != FILE_CAR_NONE;
+}
+
 static legacy_u16 file_car_archive_id_valid(const legacy_s8 *id)
 {
 	static const legacy_s8 forbidden[] = ".\"*/:<>?\\|";
@@ -250,6 +263,9 @@ legacy_u16 file_car_resolve(const legacy_s8 *filename, legacy_s8 path[FILE_CAR_P
 	legacy_u16 family = file_car_family(filename, &stem_length);
 	if (family == FILE_CAR_NONE) {
 		return 0;
+	}
+	if (file_car_finder != 0) {
+		return file_car_finder(filename, path);
 	}
 	const legacy_s8 *const *extensions = file_car_extensions(family);
 	legacy_s8 alternate[DOS_FILENAME_LENGTH];
@@ -455,6 +471,14 @@ const legacy_s8 *file_track_find_next(void)
 
 legacy_u16 file_open_resource(const legacy_s8 *filename)
 {
+#ifdef RESTUNTS_SDL3
+	if (file_car_is_replaced(filename)) {
+		legacy_s8 replacement[FILE_CAR_PATH_SIZE];
+		return file_car_finder(filename, replacement)
+				   ? dos_file_open(replacement, DOS_FILE_OPEN_EXISTING)
+				   : FILEIO_INVALID_HANDLE;
+	}
+#endif
 	fileio_handle handle = dos_file_open(filename, DOS_FILE_OPEN_EXISTING);
 	if (handle == FILEIO_INVALID_HANDLE) {
 		legacy_s8 path[FILE_CAR_PATH_SIZE];

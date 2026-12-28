@@ -5,7 +5,7 @@ void frame_hires_begin(void)
 {
 	legacy_u8 expanded_queue = frame_hires_enabled() || ghost_is_active();
 #ifdef RESTUNTS_MULTI_REPLAY
-	expanded_queue |= multi_replay_is_active() != 0;
+	expanded_queue |= frame_multi_replay_has_cars() != 0;
 #endif
 	polyinfo_set_expanded(expanded_queue);
 	if (hires_active == 0) {
@@ -22,8 +22,10 @@ void frame_hires_prepare_ground(const struct FRAME_CAMERA *camera)
 		shape3d_hires_ground_begin(&camera->position);
 		shape3d_hires_shadows_begin(&camera->position);
 #ifdef RESTUNTS_MULTI_REPLAY
-		if (multi_replay_is_active()) {
+		if (frame_multi_replay_has_cars()) {
 			frame_multi_replay_add_shadows(camera);
+		}
+		if (multi_replay_is_active()) {
 			return;
 		}
 #endif

@@ -216,8 +216,10 @@ void frame_place_cars(const struct FRAME_TILE_SELECTION *tiles, struct FRAME_CAR
 	cars[OPPONENT_CAR_INDEX].east = -1;
 	cars[OPPONENT_CAR_INDEX].depth_adjustment = 0;
 #ifdef RESTUNTS_MULTI_REPLAY
-	if (multi_replay_is_active()) {
+	if (frame_multi_replay_has_cars()) {
 		frame_multi_replay_place_cars(tiles);
+	}
+	if (multi_replay_is_active()) {
 		return;
 	}
 #endif

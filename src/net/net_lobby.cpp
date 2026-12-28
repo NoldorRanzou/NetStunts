@@ -5,6 +5,7 @@
 #include "backends/imgui_impl_sdl3.h"
 #include "backends/imgui_impl_sdlrenderer3.h"
 #include "imgui.h"
+#include "net_settings.h"
 #include <stdio.h>
 
 namespace
@@ -18,6 +19,8 @@ const legacy_f32 MARGIN = 20.0F;
 const legacy_f32 VOTE_HEIGHT = 48.0F;
 const legacy_f32 BUTTON_HEIGHT = 36.0F;
 const legacy_f32 PLAYERS_WIDTH = 0.62F;
+const legacy_f32 MENU_WIDTH = 460.0F;
+const legacy_f32 FIELD_WIDTH = 0.55F;
 const legacy_f32 COLUMN_NAME = 2.8F;
 const legacy_f32 COLUMN_CAR = 3.6F;
 const legacy_f32 COLUMN_STATE = 2.8F;
@@ -35,11 +38,15 @@ const ImVec4 BUTTON_HOVERED(0.22F, 0.34F, 0.60F, 1.0F);
 const ImVec4 CHOSEN(0.72F, 0.42F, 0.05F, 1.0F);
 const ImVec4 HIGHLIGHT(1.0F, 0.80F, 0.25F, 1.0F);
 const ImVec4 DIM(0.60F, 0.65F, 0.75F, 1.0F);
+const ImVec4 PROBLEM(1.0F, 0.45F, 0.40F, 1.0F);
 
 SDL_Renderer *renderer;
 SDL_Window *window;
 Uint64 draw_started;
 legacy_u16 draw_race;
+NetSettings settings;
+/* Why the last attempt to open a room failed. */
+std::string problem;
 
 std::string number(legacy_u32 value)
 {
@@ -335,6 +342,124 @@ NET_LOBBY_ACTION draw_room(NetClient *client, legacy_f32 scale)
 	return action;
 }
 
+/* A line with a name and a text to edit. */
+void draw_field(const legacy_char *label, std::string *value, size_t limit)
+{
+	legacy_char text[NET_SETTINGS_TEXT_SIZE];
+	snprintf(text, sizeof(text), "%s", value->c_str());
+	ImGui::AlignTextToFramePadding();
+	ImGui::TextUnformatted(label);
+	legacy_f32 width = ImGui::GetContentRegionAvail().x * FIELD_WIDTH;
+	ImGui::SameLine(ImGui::GetWindowWidth() - width - ImGui::GetStyle().WindowPadding.x);
+	ImGui::SetNextItemWidth(width);
+	ImGui::PushID(label);
+	if (ImGui::InputText("", text, limit + 1U)) {
+		*value = text;
+	}
+	ImGui::PopID();
+}
+
+/* Only one of the two forms is on the screen, so Enter can confirm it. */
+bool confirmed(const legacy_char *label, legacy_f32 scale)
+{
+	return ImGui::Button(label, ImVec2(-1.0F, BUTTON_HEIGHT * scale));
+}
+
+bool open_room(NetMode mode)
+{
+	NetOptions options;
+	options.mode = mode;
+	options.name = settings.name;
+	options.room = settings.room;
+	options.test_drivers = settings.test_drivers;
+	net_options_complete(&options);
+	settings.name = options.name;
+	settings.room = options.room;
+	if (mode == NET_MODE_HOST && !net_options_set_port(settings.port, &options)) {
+		problem = "The port must be a number from 1 to 65535.";
+		return false;
+	}
+	if (mode == NET_MODE_CLIENT && !net_options_set_address(settings.address, &options)) {
+		problem = "Write an address and a port, for example 192.168.1.10:27001";
+		return false;
+	}
+	net_settings_save(settings);
+	return net_client_open(options, &problem);
+}
+
+NET_LOBBY_ACTION draw_menu(legacy_f32 scale)
+{
+	NET_LOBBY_ACTION action = NET_LOBBY_STAY;
+	ImVec2 space = ImGui::GetContentRegionAvail();
+	ImGui::SetCursorPosX((space.x - MENU_WIDTH * scale) / 2.0F + MARGIN * scale);
+	ImGui::BeginChild("menu", ImVec2(MENU_WIDTH * scale, 0.0F),
+					  ImGuiChildFlags_AlwaysUseWindowPadding | ImGuiChildFlags_AutoResizeY |
+						  ImGuiChildFlags_NavFlattened);
+	ImGui::PushFont(NULL, TITLE_SIZE);
+	ImGui::TextColored(HIGHLIGHT, "Stunts Online");
+	ImGui::PopFont();
+	draw_field("Your name", &settings.name, NET_MAX_TEXT_LENGTH);
+
+	ImGui::SeparatorText("Create a room");
+	draw_field("Name of the room", &settings.room, NET_MAX_TEXT_LENGTH);
+	draw_field("UDP port", &settings.port, NET_SETTINGS_PORT_LENGTH);
+	ImGui::Checkbox("Fill the free places with parked test cars", &settings.test_drivers);
+	if (confirmed("Create the room", scale) && open_room(NET_MODE_HOST)) {
+		action = NET_LOBBY_ENTER;
+	}
+
+	ImGui::SeparatorText("Join a room");
+	draw_field("Address and port", &settings.address, NET_SETTINGS_ADDRESS_LENGTH);
+	if (confirmed("Join", scale) && open_room(NET_MODE_CLIENT)) {
+		action = NET_LOBBY_ENTER;
+	}
+	ImGui::PushTextWrapPos(0.0F);
+	ImGui::TextColored(PROBLEM, "%s", problem.c_str());
+	ImGui::PopTextWrapPos();
+	/* Escape in a text field only leaves the field. */
+	bool escape = ImGui::IsKeyPressed(ImGuiKey_Escape, false) && !ImGui::GetIO().WantTextInput;
+	if (confirmed("Back to the main menu", scale) || escape) {
+		action = NET_LOBBY_LEAVE;
+	}
+	ImGui::EndChild();
+	if (action != NET_LOBBY_STAY) {
+		net_settings_save(settings);
+		problem.clear();
+	}
+	return action;
+}
+
+/* Start a frame with one window that fills the screen. Returns the scale. */
+legacy_f32 begin_screen()
+{
+	legacy_int width;
+	legacy_int height;
+	SDL_GetWindowSize(window, &width, &height);
+	legacy_f32 scale = static_cast<legacy_f32>(height) / DESIGN_HEIGHT;
+	apply_style(scale);
+	ImGui_ImplSDLRenderer3_NewFrame();
+	ImGui_ImplSDL3_NewFrame();
+	ImGui::NewFrame();
+	const ImGuiViewport *viewport = ImGui::GetMainViewport();
+	ImGui::SetNextWindowPos(viewport->Pos);
+	ImGui::SetNextWindowSize(viewport->Size);
+	ImGui::Begin("screen", NULL,
+				 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+					 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
+	return scale;
+}
+
+void end_screen()
+{
+	ImGui::End();
+	ImGui::Render();
+	const ImVec2 &pixels = ImGui::GetIO().DisplayFramebufferScale;
+	SDL_SetRenderScale(renderer, pixels.x, pixels.y);
+	SDL_RenderClear(renderer);
+	ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+	SDL_RenderPresent(renderer);
+}
+
 } // namespace
 
 void net_lobby_open(SDL_Window *game_window, SDL_Renderer *game_renderer)
@@ -348,6 +473,7 @@ void net_lobby_open(SDL_Window *game_window, SDL_Renderer *game_renderer)
 	io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
 	/* The vector font stays sharp at every window size. */
 	io.Fonts->AddFontDefaultVector();
+	settings = net_settings_load();
 	ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
 	ImGui_ImplSDLRenderer3_Init(renderer);
 }
@@ -386,28 +512,16 @@ enum NET_LOBBY_ACTION net_lobby_frame(void)
 	if (net_stunts_racing()) {
 		return NET_LOBBY_RACE;
 	}
-	legacy_int width;
-	legacy_int height;
-	SDL_GetWindowSize(window, &width, &height);
-	legacy_f32 scale = static_cast<legacy_f32>(height) / DESIGN_HEIGHT;
-	apply_style(scale);
-	ImGui_ImplSDLRenderer3_NewFrame();
-	ImGui_ImplSDL3_NewFrame();
-	ImGui::NewFrame();
-	const ImGuiViewport *viewport = ImGui::GetMainViewport();
-	ImGui::SetNextWindowPos(viewport->Pos);
-	ImGui::SetNextWindowSize(viewport->Size);
-	ImGui::Begin("room", NULL,
-				 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-					 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
+	legacy_f32 scale = begin_screen();
 	NET_LOBBY_ACTION action = draw_room(client, scale);
-	ImGui::End();
-	ImGui::Render();
-	const ImVec2 &pixels = ImGui::GetIO().DisplayFramebufferScale;
-	SDL_SetRenderScale(renderer, pixels.x, pixels.y);
-	SDL_RenderClear(renderer);
-	ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
-	SDL_RenderPresent(renderer);
+	end_screen();
+	return action;
+}
+
+enum NET_LOBBY_ACTION net_lobby_menu_frame(void)
+{
+	NET_LOBBY_ACTION action = draw_menu(begin_screen());
+	end_screen();
 	return action;
 }
 

@@ -12,7 +12,7 @@
  * memory, so different platforms understand each other. Raise the version
  * whenever a message changes. */
 static const legacy_u32 NET_PROTOCOL_MAGIC = 0x4C4E5453UL; /* "STNL" */
-static const legacy_u16 NET_PROTOCOL_VERSION = 2U;
+static const legacy_u16 NET_PROTOCOL_VERSION = 3U;
 
 static const legacy_u8 NET_CHANNEL_RACE = 0U;
 static const legacy_u8 NET_CHANNEL_LOBBY = 1U;
@@ -122,16 +122,37 @@ struct NetRoom {
 	NetPlayer *player(legacy_u8 slot);
 };
 
+/* A file of an added car, and who drives that car: one bit for each slot. */
+struct NetRaceCar {
+	NetFileKey file;
+	legacy_u8 drivers;
+
+	NetRaceCar() : drivers(0)
+	{
+	}
+	bool driven_by(legacy_u8 slot) const
+	{
+		return (drivers >> slot & 1U) != 0;
+	}
+};
+
 /* Everything that must be equal in all computers of a race. */
 struct NetRace {
 	legacy_u16 id;
 	legacy_u16 rules;
 	legacy_u8 frame_rate;
+	/* The slot that starts first. The others follow it in order. */
+	legacy_u8 first_slot;
 	NetFileKey track;
-	std::vector<NetFileKey> cars;
+	std::vector<NetRaceCar> cars;
 
-	NetRace() : id(0), rules(0), frame_rate(0)
+	NetRace() : id(0), rules(0), frame_rate(0), first_slot(0)
 	{
+	}
+	/* Place at the start, counted from zero. */
+	legacy_u8 grid_place(legacy_u8 slot) const
+	{
+		return static_cast<legacy_u8>((slot + NET_MAX_PLAYERS - first_slot) % NET_MAX_PLAYERS);
 	}
 };
 

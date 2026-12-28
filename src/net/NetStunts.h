@@ -13,6 +13,8 @@ extern "C" {
 #define NET_STUNTS_NAME_SIZE 40U
 #define NET_STUNTS_PATH_SIZE 260U
 #define NET_STUNTS_CAR_ID_SIZE 5U
+#define NET_STUNTS_PLAYER_NAME_SIZE 25U
+#define NET_STUNTS_MAX_RIVALS 7U
 
 /* What the game needs to start a race of the room. */
 struct NET_STUNTS_RACE {
@@ -21,10 +23,23 @@ struct NET_STUNTS_RACE {
 	legacy_u8 frame_rate;
 	legacy_u8 material;
 	legacy_u8 transmission;
+	/* Place at the start, from 0 to 7. */
+	legacy_u8 grid_place;
 	legacy_char car_id[NET_STUNTS_CAR_ID_SIZE];
 	/* File name with extension, and where to open it. */
 	legacy_char track_name[NET_STUNTS_NAME_SIZE];
 	legacy_char track_path[NET_STUNTS_PATH_SIZE];
+};
+
+/* Another player of the race being driven. */
+struct NET_STUNTS_RIVAL {
+	/* Place in the room, and place at the start, from 0 to 7. */
+	legacy_u8 slot;
+	legacy_u8 grid_place;
+	legacy_u8 material;
+	legacy_u8 transmission;
+	legacy_char car_id[NET_STUNTS_CAR_ID_SIZE];
+	legacy_char name[NET_STUNTS_PLAYER_NAME_SIZE];
 };
 
 /* Take the online options out of the arguments and open or join a room if they
@@ -57,6 +72,13 @@ legacy_int net_stunts_can_choose_car(void);
 legacy_int net_stunts_racing(void);
 /* Fill in the race to drive. Returns zero if there is none. */
 legacy_int net_stunts_get_race(struct NET_STUNTS_RACE *race);
+/* Fill in the other players of the race, in slot order, and return how many. */
+legacy_u32 net_stunts_get_rivals(struct NET_STUNTS_RIVAL rivals[NET_STUNTS_MAX_RIVALS]);
+/* The files that the added car of a slot uses in this race, counted from zero.
+ * Returns zero after the last one. Cars of the original game have none. */
+legacy_int net_stunts_rival_file(legacy_u8 slot, legacy_u32 index,
+								 legacy_char name[NET_STUNTS_NAME_SIZE],
+								 legacy_char path[NET_STUNTS_PATH_SIZE]);
 /* The time counts simulation frames and includes penalties. */
 void net_stunts_finish_race(legacy_u16 id, legacy_int finished, legacy_u32 time);
 

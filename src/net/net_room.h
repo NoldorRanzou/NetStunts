@@ -44,6 +44,9 @@ class NetRoomHost
 	/* Returns the slot, or NET_NO_SLOT when the room is full. */
 	legacy_u8 join(const std::string &name);
 	void leave(legacy_u8 slot);
+	/* Keep the free places filled with invented players, who vote at random and
+	 * stay parked at the start. They give their place to real players. */
+	void use_test_drivers(bool use);
 	void choose(legacy_u8 slot, const NetCarChoice &car, const std::vector<NetFileKey> &files,
 				legacy_u8 vote);
 	void ready(legacy_u8 slot, legacy_u16 race_id);
@@ -72,6 +75,9 @@ class NetRoomHost
 	std::vector<NetFileKey> proposed;
 	std::vector<std::string> recent;
 	std::vector<NetFileKey> car_files[NET_MAX_PLAYERS];
+	bool test_drivers;
+	/* True for each place taken by an invented player. */
+	bool is_test_driver[NET_MAX_PLAYERS];
 	std::mt19937 random;
 	legacy_u32 last_update;
 	legacy_u32 phase_started;
@@ -89,6 +95,8 @@ class NetRoomHost
 	void begin_loading();
 	void begin_results();
 	void remove_racer(NetPlayer *player);
+	void fill_with_test_drivers();
+	void drive_test_drivers();
 	size_t count_racers(bool unfinished_only) const;
 	bool everybody_ready() const;
 	bool everybody_voted() const;

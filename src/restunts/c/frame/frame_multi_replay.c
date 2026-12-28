@@ -5,6 +5,9 @@
 #include <string.h>
 #include "../hires/shape3d_car_ground.h"
 #include "../hires/shape3d_mesh.h"
+#ifdef RESTUNTS_ONLINE
+#include "../online_cars.h"
+#endif
 
 struct FRAME_REPLAY_MODEL {
 	struct REPLAY_CAR_SHAPES shapes;
@@ -48,9 +51,36 @@ void frame_multi_replay_end_interpolation(void)
 	interpolating = 0;
 }
 
+/* The cars come from the opened replays or, in a race of a room, from the other
+ * players. */
+static size_t frame_multi_replay_source_count(void)
+{
+#ifdef RESTUNTS_ONLINE
+	if (!multi_replay_is_active()) {
+		return online_cars.count;
+	}
+#endif
+	return multi_replay_car_count();
+}
+
 static const struct MULTI_REPLAY_CAR *frame_multi_replay_car(size_t index)
 {
+#ifdef RESTUNTS_ONLINE
+	if (!multi_replay_is_active()) {
+		return &online_cars.cars[index].pose;
+	}
+#endif
 	return interpolating ? &interpolated_cars[index] : multi_replay_car(index);
+}
+
+legacy_s16 frame_multi_replay_has_cars(void)
+{
+	return render_car_count != 0;
+}
+
+legacy_s16 frame_multi_replay_car_drawn(size_t index)
+{
+	return index < render_car_count && render_cars[index].drawn != 0;
 }
 
 const struct MULTI_REPLAY_CAR *frame_viewed_multi_replay_car(void)
@@ -78,7 +108,8 @@ void frame_multi_replay_free(void)
 
 static struct FRAME_REPLAY_MODEL *frame_multi_replay_load_model(const legacy_s8 *id)
 {
-	for (size_t index = 0; index < model_count; index++) {
+	/* Two players can have different cars with the same letters. */
+	for (size_t index = 0; multi_replay_is_active() && index < model_count; index++) {
 		if (memcmp(models[index].id, id, REPLAY_CAR_ID_SIZE) == 0) {
 			return &models[index];
 		}
@@ -98,9 +129,22 @@ static struct FRAME_REPLAY_MODEL *frame_multi_replay_load_model(const legacy_s8 
 	return model;
 }
 
+#ifdef RESTUNTS_ONLINE
+static struct FRAME_REPLAY_MODEL *frame_multi_replay_load_online_model(struct ONLINE_CAR *car)
+{
+	online_cars.select_files(car);
+	struct FRAME_REPLAY_MODEL *model = frame_multi_replay_load_model(car->pose.id);
+	online_cars.select_files(NULL);
+	if (model != NULL && (legacy_u8)car->pose.material >= model->shapes.wheel.shape3d_numpaints) {
+		car->pose.material = 0;
+	}
+	return model;
+}
+#endif
+
 legacy_s16 frame_multi_replay_load(void)
 {
-	size_t count = multi_replay_car_count();
+	size_t count = frame_multi_replay_source_count();
 	models = calloc(count, sizeof(*models));
 	render_cars = calloc(count, sizeof(*render_cars));
 	queue = calloc(count, sizeof(*queue));
@@ -111,8 +155,15 @@ legacy_s16 frame_multi_replay_load(void)
 		return 0;
 	}
 	for (size_t index = 0; index < count; index++) {
-		const struct MULTI_REPLAY_CAR *car = multi_replay_car(index);
-		struct FRAME_REPLAY_MODEL *model = frame_multi_replay_load_model(car->id);
+		struct FRAME_REPLAY_MODEL *model;
+#ifdef RESTUNTS_ONLINE
+		if (!multi_replay_is_active()) {
+			model = frame_multi_replay_load_online_model(&online_cars.cars[index]);
+		} else
+#endif
+		{
+			model = frame_multi_replay_load_model(multi_replay_car(index)->id);
+		}
 		if (model == NULL) {
 			frame_multi_replay_free();
 			return 0;
@@ -133,7 +184,8 @@ void frame_multi_replay_place_cars(const struct FRAME_TILE_SELECTION *tiles)
 		render->placement.explosion_visible = 0;
 		const struct MULTI_REPLAY_CAR *car = render->car;
 		if (car == NULL || car->state.car_crashBmpFlag == CRASH_EVENT_WATER ||
-			(cameramode == CAMERA_MODE_COCKPIT && index == multi_replay_target_index())) {
+			(multi_replay_is_active() && cameramode == CAMERA_MODE_COCKPIT &&
+			 index == multi_replay_target_index())) {
 			continue;
 		}
 		render->placement.depth_adjustment = frame_find_car_wheel(

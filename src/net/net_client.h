@@ -24,5 +24,7 @@ struct NetClient {
 
 /* NULL while the game is offline. */
 NetClient *net_client();
+/* Create or join a room. On failure, error explains why. */
+bool net_client_open(const NetOptions &options, std::string *error);
 
 #endif

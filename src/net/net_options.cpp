@@ -31,17 +31,6 @@ bool parse_port(const std::string &text, legacy_u16 *port)
 	return true;
 }
 
-bool parse_address(const std::string &text, NetOptions *options)
-{
-	size_t separator = text.rfind(':');
-	if (separator == std::string::npos || separator == 0) {
-		return false;
-	}
-	options->address = text.substr(0, separator);
-	return options->address.find(':') == std::string::npos &&
-		   parse_port(text.substr(separator + 1), &options->port);
-}
-
 bool apply_option(const std::string &option, const std::string &value, NetOptions *options,
 				  std::string *error)
 {
@@ -52,14 +41,14 @@ bool apply_option(const std::string &option, const std::string &value, NetOption
 		}
 		if (option == "-host") {
 			options->mode = NET_MODE_HOST;
-			if (!parse_port(value, &options->port)) {
+			if (!net_options_set_port(value, options)) {
 				*error = "-host needs a port from 1 to 65535, for example: -host 27001";
 				return false;
 			}
 			return true;
 		}
 		options->mode = NET_MODE_CLIENT;
-		if (!parse_address(value, options)) {
+		if (!net_options_set_address(value, options)) {
 			*error = "-connect needs an address and a port, for example: "
 					 "-connect 192.168.1.10:27001";
 			return false;
@@ -80,6 +69,34 @@ bool apply_option(const std::string &option, const std::string &value, NetOption
 }
 
 } // namespace
+
+bool net_options_set_port(const std::string &text, NetOptions *options)
+{
+	return parse_port(text, &options->port);
+}
+
+bool net_options_set_address(const std::string &text, NetOptions *options)
+{
+	size_t separator = text.rfind(':');
+	if (separator == std::string::npos || separator == 0) {
+		return false;
+	}
+	options->address = text.substr(0, separator);
+	return options->address.find(':') == std::string::npos &&
+		   parse_port(text.substr(separator + 1), &options->port);
+}
+
+void net_options_complete(NetOptions *options)
+{
+	options->name = net_clean_text(options->name);
+	options->room = net_clean_text(options->room);
+	if (options->name.empty()) {
+		options->name = DEFAULT_PLAYER_NAME;
+	}
+	if (options->room.empty()) {
+		options->room = DEFAULT_ROOM_NAME;
+	}
+}
 
 bool net_options_parse(legacy_int *argc, legacy_char **argv, NetOptions *options,
 					   std::string *error)
@@ -111,11 +128,6 @@ bool net_options_parse(legacy_int *argc, legacy_char **argv, NetOptions *options
 		*error = "-room names a room that you create, so it needs -host.";
 		return false;
 	}
-	if (options->name.empty()) {
-		options->name = DEFAULT_PLAYER_NAME;
-	}
-	if (options->room.empty()) {
-		options->room = DEFAULT_ROOM_NAME;
-	}
+	net_options_complete(options);
 	return true;
 }

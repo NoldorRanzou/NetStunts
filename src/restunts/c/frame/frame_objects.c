@@ -1,4 +1,7 @@
 #include "frame_render_private.h"
+#ifdef RESTUNTS_ONLINE
+#include "../online_state.h"
+#endif
 
 #if !defined(RESTUNTS_SDL3)
 legacy_u8 frame_racing_line_enabled = 1;
@@ -107,6 +110,12 @@ void frame_animate_start_flag(void)
 void frame_add_start_flag(const struct FRAME_TILE *tile, const struct FRAME_CAMERA *camera,
 						  legacy_s8 redraw_transform_flags)
 {
+#ifdef RESTUNTS_ONLINE
+	if (online_state.racing != 0) {
+		/* Other players start where the truck would be. */
+		return;
+	}
+#endif
 	if (frame_state->game_inputmode == GAME_INPUT_MODE_WAITING) {
 		if ((tile->east == start_finish_column || tile->last_east == start_finish_column) &&
 			(tile->south == start_finish_row || tile->last_south == start_finish_row)) {
@@ -366,7 +375,7 @@ legacy_s16 frame_draw_sorted_shapes(struct FRAME_CAR_RENDER *cars, const struct 
 	legacy_s16 racing_line_depth = 0;
 	legacy_s16 depth_sort_racing_line = !frame_renderer_uses_screen_depth();
 #ifdef RESTUNTS_MULTI_REPLAY
-	if (multi_replay_is_active()) {
+	if (frame_multi_replay_has_cars()) {
 		frame_multi_replay_prepare_tile(tile, camera, redraw_transform_flags);
 	}
 #endif
@@ -396,7 +405,7 @@ legacy_s16 frame_draw_sorted_shapes(struct FRAME_CAR_RENDER *cars, const struct 
 				(void)frame_draw_racing_line(tile, camera, redraw_transform_flags);
 			}
 #ifdef RESTUNTS_MULTI_REPLAY
-			if (multi_replay_is_active() && depth_sort_racing_line != 0 &&
+			if (frame_multi_replay_has_cars() && depth_sort_racing_line != 0 &&
 				frame_multi_replay_draw_before(transformedshape_zarray[shape_index])) {
 				return 1;
 			}
@@ -418,7 +427,8 @@ legacy_s16 frame_draw_sorted_shapes(struct FRAME_CAR_RENDER *cars, const struct 
 		(void)frame_draw_racing_line(tile, camera, redraw_transform_flags);
 	}
 #ifdef RESTUNTS_MULTI_REPLAY
-	if (multi_replay_is_active() && frame_multi_replay_draw_before(-((legacy_s32)LEGACY_U16_MAX))) {
+	if (frame_multi_replay_has_cars() &&
+		frame_multi_replay_draw_before(-((legacy_s32)LEGACY_U16_MAX))) {
 		return 1;
 	}
 #endif

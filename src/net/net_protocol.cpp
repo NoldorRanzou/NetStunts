@@ -168,17 +168,36 @@ class Reader
 		return key;
 	}
 
-	std::vector<NetFileKey> car_files(size_t limit)
+	NetFileKey car_file()
+	{
+		NetFileKey key = file();
+		if (!net_file_is_car(key)) {
+			valid = false;
+		}
+		return key;
+	}
+
+	std::vector<NetFileKey> car_files()
 	{
 		std::vector<NetFileKey> keys;
-		size_t count = below(limit + 1U);
+		size_t count = below(NET_MAX_CAR_FILES + 1U);
 		for (size_t index = 0; valid && index < count; ++index) {
-			keys.push_back(file());
-			if (!net_file_is_car(keys.back())) {
-				valid = false;
-			}
+			keys.push_back(car_file());
 		}
 		return keys;
+	}
+
+	std::vector<NetRaceCar> race_cars()
+	{
+		std::vector<NetRaceCar> cars;
+		size_t count = below(NET_MAX_CAR_FILES * NET_MAX_PLAYERS + 1U);
+		for (size_t index = 0; valid && index < count; ++index) {
+			NetRaceCar car;
+			car.file = car_file();
+			car.drivers = u8();
+			cars.push_back(car);
+		}
+		return cars;
 	}
 
 	/* Everything up to the end of the message. */
@@ -332,8 +351,13 @@ NetBytes net_message_encode(const NetMessage &message)
 			writer.u16(message.race.id);
 			writer.u16(message.race.rules);
 			writer.u8(message.race.frame_rate);
+			writer.u8(message.race.first_slot);
 			writer.file(message.race.track);
-			writer.files(message.race.cars);
+			writer.u8(static_cast<legacy_u8>(message.race.cars.size()));
+			for (size_t index = 0; index < message.race.cars.size(); ++index) {
+				writer.file(message.race.cars[index].file);
+				writer.u8(message.race.cars[index].drivers);
+			}
 			break;
 		case NET_MESSAGE_READY:
 			writer.u16(message.race.id);
@@ -387,17 +411,18 @@ bool net_message_decode(const legacy_u8 *data, size_t size, NetMessage *message)
 		case NET_MESSAGE_CHOICE:
 			message->car = reader.car(false);
 			message->vote = reader.vote();
-			message->files = reader.car_files(NET_MAX_CAR_FILES);
+			message->files = reader.car_files();
 			break;
 		case NET_MESSAGE_LOAD:
 			message->race.id = reader.u16();
 			message->race.rules = reader.u16();
 			message->race.frame_rate = reader.u8();
+			message->race.first_slot = static_cast<legacy_u8>(reader.below(NET_MAX_PLAYERS));
 			message->race.track = reader.file();
 			if (!net_file_is_track(message->race.track)) {
 				return false;
 			}
-			message->race.cars = reader.car_files(NET_MAX_CAR_FILES * NET_MAX_PLAYERS);
+			message->race.cars = reader.race_cars();
 			break;
 		case NET_MESSAGE_READY:
 			message->race.id = reader.u16();

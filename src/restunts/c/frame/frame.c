@@ -459,9 +459,12 @@ void update_frame(legacy_s8 buffer_index, struct RECTANGLE *cliprect)
 	shape3d_render_queued_primitives();
 	frame_draw_explosions(cars, cliprect);
 #ifdef RESTUNTS_MULTI_REPLAY
-	if (multi_replay_is_active()) {
+	if (frame_multi_replay_has_cars()) {
 		frame_multi_replay_draw_explosions(cliprect);
 	}
+#endif
+#ifdef RESTUNTS_ONLINE
+	frame_online_draw_names(&camera, cliprect);
 #endif
 	struct RECTANGLE cockpit_clip = *cliprect;
 #ifdef RESTUNTS_SDL3

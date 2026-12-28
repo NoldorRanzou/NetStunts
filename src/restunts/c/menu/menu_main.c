@@ -23,6 +23,10 @@
 #include "../frame/frame_internal.h"
 #include "menu_background.h"
 #endif
+#ifdef RESTUNTS_ONLINE
+#include "../online_state.h"
+#include "menu_online_sign.h"
+#endif
 
 #ifdef RESTUNTS_AMIGA_TRACE
 #define AMIGA_MENU_TRACE(stage)                                                                    \
@@ -34,7 +38,12 @@
 #define AMIGA_MENU_TRACE(stage) ((void)0)
 #endif
 
+#ifdef RESTUNTS_ONLINE
+#define MAIN_MENU_BUTTON_COUNT 6U
+#else
 #define MAIN_MENU_BUTTON_COUNT 5U
+#endif
+#define MAIN_MENU_ORIGINAL_BUTTON_COUNT 5U
 #define MAIN_MENU_NO_SELECTION 255U
 #define MAIN_MENU_MOUSE_HIT_NONE (-1)
 #define MAIN_MENU_IDLE_NOT_EXPIRED 0
@@ -50,18 +59,56 @@ enum MAIN_MENU_SELECTION {
 	MAIN_MENU_CAR = 1,
 	MAIN_MENU_OPPONENT = 2,
 	MAIN_MENU_TRACK = 3,
-	MAIN_MENU_OPTIONS = 4
+	MAIN_MENU_OPTIONS = 4,
+	MAIN_MENU_ONLINE = 5
 };
+
+/* The next button to the right, around the picture. */
+static legacy_u8 main_menu_next(legacy_u8 selected)
+{
+	static const legacy_u8 next_selection[MAIN_MENU_ORIGINAL_BUTTON_COUNT] = {
+		MAIN_MENU_TRACK, MAIN_MENU_DRIVE, MAIN_MENU_CAR, MAIN_MENU_OPTIONS, MAIN_MENU_OPPONENT};
+#ifdef RESTUNTS_ONLINE
+	if (selected == MAIN_MENU_ONLINE) {
+		return MAIN_MENU_OPTIONS;
+	}
+	if (selected == MAIN_MENU_TRACK && online_state.run_menu != 0) {
+		return MAIN_MENU_ONLINE;
+	}
+#endif
+	return next_selection[selected];
+}
+
+static legacy_u8 main_menu_previous(legacy_u8 selected)
+{
+	static const legacy_u8 previous_selection[MAIN_MENU_ORIGINAL_BUTTON_COUNT] = {
+		MAIN_MENU_CAR, MAIN_MENU_OPPONENT, MAIN_MENU_OPTIONS, MAIN_MENU_DRIVE, MAIN_MENU_TRACK};
+#ifdef RESTUNTS_ONLINE
+	if (selected == MAIN_MENU_ONLINE) {
+		return MAIN_MENU_TRACK;
+	}
+	if (selected == MAIN_MENU_OPTIONS && online_state.run_menu != 0) {
+		return MAIN_MENU_ONLINE;
+	}
+#endif
+	return previous_selection[selected];
+}
 
 legacy_s8 run_menu(void)
 {
 #ifdef RESTUNTS_AMIGA
 	amiga_video_palette_scene("SDMSEL", "!pal");
 #endif
-	static const legacy_u8 previous_selection[MAIN_MENU_BUTTON_COUNT] = {
-		MAIN_MENU_CAR, MAIN_MENU_OPPONENT, MAIN_MENU_OPTIONS, MAIN_MENU_DRIVE, MAIN_MENU_TRACK};
-	static const legacy_u8 next_selection[MAIN_MENU_BUTTON_COUNT] = {
-		MAIN_MENU_TRACK, MAIN_MENU_DRIVE, MAIN_MENU_CAR, MAIN_MENU_OPTIONS, MAIN_MENU_OPPONENT};
+	struct BUTTON_AREA buttons[MAIN_MENU_BUTTON_COUNT];
+	legacy_s16 button_count = MAIN_MENU_ORIGINAL_BUTTON_COUNT;
+	for (legacy_u16 index = 0; index < MAIN_MENU_ORIGINAL_BUTTON_COUNT; index++) {
+		buttons[index] = menu_buttons[index];
+	}
+#ifdef RESTUNTS_ONLINE
+	if (online_state.run_menu != 0) {
+		buttons[button_count++] = menu_online_button;
+	}
+#endif
 
 	legacy_u8 selected = MAIN_MENU_DRIVE;
 #ifdef RESTUNTS_AMIGA_TRACE
@@ -99,6 +146,11 @@ legacy_s8 run_menu(void)
 			menu_background_draw(render_window_sprite, render_window_sprite->sprite_bitmapptr,
 								 MENU_BACKGROUND_MAIN);
 #endif
+#ifdef RESTUNTS_ONLINE
+			if (online_state.run_menu != 0) {
+				menu_online_sign_draw();
+			}
+#endif
 			AMIGA_MENU_TRACE("blit begin");
 			sprite_blit_to_video(render_window_sprite, LEGACY_S8_FROM_BITS(blit_mode));
 			AMIGA_MENU_TRACE("blit complete");
@@ -129,7 +181,7 @@ legacy_s8 run_menu(void)
 		}
 #endif
 		legacy_u16 elapsed = (legacy_u16)menu_animate_button_highlight(
-			selected, menu_buttons, VIDEO_UI_COLOR(menu_highlight_second_color),
+			selected, buttons, VIDEO_UI_COLOR(menu_highlight_second_color),
 			VIDEO_UI_COLOR(menu_highlight_first_color));
 #ifdef RESTUNTS_AMIGA_TRACE
 		if (first_loop) {
@@ -147,7 +199,7 @@ legacy_s8 run_menu(void)
 			fflush(stdout);
 		}
 #endif
-		legacy_s16 hit = (legacy_s16)mouse_multi_hittest(MAIN_MENU_BUTTON_COUNT, menu_buttons);
+		legacy_s16 hit = (legacy_s16)mouse_multi_hittest(button_count, buttons);
 		if (hit != MAIN_MENU_MOUSE_HIT_NONE) {
 			selected = (legacy_u8)hit;
 		}
@@ -176,9 +228,9 @@ legacy_s8 run_menu(void)
 			break;
 		}
 		if (key == KEY_LEFT) {
-			selected = previous_selection[selected];
+			selected = main_menu_previous(selected);
 		} else if (key == KEY_RIGHT) {
-			selected = next_selection[selected];
+			selected = main_menu_next(selected);
 		}
 	}
 

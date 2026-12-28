@@ -31,6 +31,10 @@
 #include "../car/car_audio.h"
 #ifdef RESTUNTS_MULTI_REPLAY
 #include "../replay/multi_replay.h"
+#ifdef RESTUNTS_ONLINE
+#include "../online_cars.h"
+#include "../online_state.h"
+#endif
 #endif
 #include "../audio/audio_control.h"
 #include "../car/car_resources.h"
@@ -302,6 +306,11 @@ static legacy_s16 setup_player_cars_impl(legacy_s16 load_dashboard_shapes)
 			(void)dashboard_replay_select();
 		}
 	}
+#ifdef RESTUNTS_ONLINE
+	if (online_state.racing != 0 && online_cars.count != 0 && !frame_multi_replay_load()) {
+		return 1;
+	}
+#endif
 #endif
 	followOpponentFlag = 0;
 	is_in_replay_copy = -1;

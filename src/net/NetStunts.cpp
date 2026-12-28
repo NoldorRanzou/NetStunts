@@ -52,6 +52,22 @@ NetClient *net_client()
 	return client;
 }
 
+bool net_client_open(const NetOptions &options, std::string *error)
+{
+	net_stunts_stop();
+	if (enet_initialize() != 0) {
+		*error = "Cannot start the network.";
+		return false;
+	}
+	client = new NetClient(DOWNLOAD_DIRECTORY);
+	if (!client->session.open(options, error)) {
+		net_stunts_stop();
+		return false;
+	}
+	take_messages();
+	return true;
+}
+
 legacy_int net_stunts_start(legacy_int *argc, legacy_char **argv)
 {
 	NetOptions options;
@@ -59,18 +75,9 @@ legacy_int net_stunts_start(legacy_int *argc, legacy_char **argv)
 	if (!net_options_parse(argc, argv, &options, &error)) {
 		return fail(error);
 	}
-	if (options.mode == NET_MODE_OFFLINE) {
-		return 1;
-	}
-	if (enet_initialize() != 0) {
-		return fail("Cannot start the network.");
-	}
-	client = new NetClient(DOWNLOAD_DIRECTORY);
-	if (!client->session.open(options, &error)) {
-		net_stunts_stop();
+	if (options.mode != NET_MODE_OFFLINE && !net_client_open(options, &error)) {
 		return fail(error);
 	}
-	take_messages();
 	return 1;
 }
 
@@ -184,10 +191,52 @@ legacy_int net_stunts_get_race(struct NET_STUNTS_RACE *race)
 	race->frame_rate = source.frame_rate;
 	race->material = car.material;
 	race->transmission = car.transmission;
+	race->grid_place = source.grid_place(session.local_slot());
 	return copy_text(car.id, race->car_id, sizeof(race->car_id)) &&
 		   copy_text(source.track.name, race->track_name, sizeof(race->track_name)) &&
 		   copy_text(session.store().path(source.track), race->track_path,
 					 sizeof(race->track_path));
+}
+
+legacy_u32 net_stunts_get_rivals(struct NET_STUNTS_RIVAL rivals[NET_STUNTS_MAX_RIVALS])
+{
+	legacy_u32 count = 0;
+	if (client == NULL) {
+		return count;
+	}
+	const std::vector<NetPlayer> &players = client->session.players();
+	for (size_t index = 0; index < players.size() && count < NET_STUNTS_MAX_RIVALS; ++index) {
+		const NetPlayer &player = players[index];
+		NET_STUNTS_RIVAL &rival = rivals[count];
+		if (player.racing && player.slot != client->session.local_slot() &&
+			copy_text(player.car.id, rival.car_id, sizeof(rival.car_id)) &&
+			copy_text(player.name, rival.name, sizeof(rival.name))) {
+			rival.slot = player.slot;
+			rival.grid_place = client->session.race().grid_place(player.slot);
+			rival.material = player.car.material;
+			rival.transmission = player.car.transmission;
+			++count;
+		}
+	}
+	return count;
+}
+
+legacy_int net_stunts_rival_file(legacy_u8 slot, legacy_u32 index,
+								 legacy_char name[NET_STUNTS_NAME_SIZE],
+								 legacy_char path[NET_STUNTS_PATH_SIZE])
+{
+	if (client == NULL) {
+		return 0;
+	}
+	const std::vector<NetRaceCar> &cars = client->session.race().cars;
+	for (size_t car = 0; car < cars.size(); ++car) {
+		if (cars[car].driven_by(slot) && index-- == 0) {
+			return copy_text(cars[car].file.name, name, NET_STUNTS_NAME_SIZE) &&
+				   copy_text(client->session.store().path(cars[car].file), path,
+							 NET_STUNTS_PATH_SIZE);
+		}
+	}
+	return 0;
 }
 
 void net_stunts_finish_race(legacy_u16 id, legacy_int finished, legacy_u32 time)

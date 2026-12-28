@@ -4,9 +4,16 @@
 #include "crash_state.h"
 #include "owoot/owoot.h"
 #include "extended/extended_gameinit.h"
+#ifdef RESTUNTS_ONLINE
+#include "online_state.h"
+#endif
 
 #define CAR_START_LONGITUDINAL_OFFSET 210
 #define CAR_START_LATERAL_OFFSET 36
+/* Four rows of two cars fit between the finish line and the end of its tile. */
+#define GRID_FIRST_ROW_OFFSET 80
+#define GRID_ROW_DISTANCE 124
+#define GRID_COLUMN_COUNT 2U
 #define CAR_WORLD_POSITION_SHIFT 6U
 #define CAR_WORLD_POSITION_SCALE 64L
 #define CAR_INITIAL_BODY_HEIGHT 512L
@@ -40,16 +47,15 @@ static legacy_s32 track_coordinate_to_world(legacy_s16 base, legacy_s16 offset)
 }
 
 static void calculate_car_start_offset(legacy_s16 track_direction, legacy_s16 side_direction,
-									   legacy_s16 *column_offset, legacy_s16 *row_offset)
+									   legacy_s16 distance, legacy_s16 *column_offset,
+									   legacy_s16 *row_offset)
 {
 	*column_offset = LEGACY_S16_WRAP_ADD(
-		multiply_and_scale(sin_fast(angle_with_offset(track_direction, ANGLE_HALF_TURN)),
-						   CAR_START_LONGITUDINAL_OFFSET),
+		multiply_and_scale(sin_fast(angle_with_offset(track_direction, ANGLE_HALF_TURN)), distance),
 		multiply_and_scale(sin_fast(angle_with_offset(track_direction, side_direction)),
 						   CAR_START_LATERAL_OFFSET));
 	*row_offset = LEGACY_S16_WRAP_ADD(
-		multiply_and_scale(cos_fast(angle_with_offset(track_direction, ANGLE_HALF_TURN)),
-						   CAR_START_LONGITUDINAL_OFFSET),
+		multiply_and_scale(cos_fast(angle_with_offset(track_direction, ANGLE_HALF_TURN)), distance),
 		multiply_and_scale(cos_fast(angle_with_offset(track_direction, side_direction)),
 						   CAR_START_LATERAL_OFFSET));
 }
@@ -66,6 +72,19 @@ static void init_car_at_start(struct CARSTATE *carstate, struct SIMD *simd, lega
 		LEGACY_S32_SHL((legacy_s32)hillHeightConsts[hillFlag], CAR_WORLD_POSITION_SHIFT),
 		track_coordinate_to_world(track_row_centers[start_finish_row], row_offset),
 		LEGACY_S16_WRAP_NEGATE(track_angle));
+}
+
+void init_car_on_grid(struct CARSTATE *carstate, struct SIMD *simd, legacy_s8 transmission,
+					  legacy_u8 place)
+{
+	legacy_s16 column_offset;
+	legacy_s16 row_offset;
+	legacy_s16 side =
+		place % GRID_COLUMN_COUNT == 0U ? ANGLE_QUARTER_TURN : ANGLE_THREE_QUARTER_TURN;
+	legacy_s16 distance =
+		(legacy_s16)(GRID_FIRST_ROW_OFFSET + place / GRID_COLUMN_COUNT * GRID_ROW_DISTANCE);
+	calculate_car_start_offset(track_angle, side, distance, &column_offset, &row_offset);
+	init_car_at_start(carstate, simd, transmission, column_offset, row_offset);
 }
 
 static void init_car_wheels(struct CARSTATE *playerstate, legacy_s32 posX, legacy_s32 posY,
@@ -185,11 +204,17 @@ static void init_race_cars(legacy_s16 initialization_mode)
 {
 	legacy_s16 start_row_offset;
 	legacy_s16 start_column_offset;
-	calculate_car_start_offset(track_angle, ANGLE_QUARTER_TURN, &start_column_offset,
-							   &start_row_offset);
+	calculate_car_start_offset(track_angle, ANGLE_QUARTER_TURN, CAR_START_LONGITUDINAL_OFFSET,
+							   &start_column_offset, &start_row_offset);
 
 	init_car_at_start(&state.playerstate, &simd_player, gameconfig.game_playertransmission,
 					  start_column_offset, start_row_offset);
+#ifdef RESTUNTS_ONLINE
+	if (online_state.racing != 0) {
+		init_car_on_grid(&state.playerstate, &simd_player, gameconfig.game_playertransmission,
+						 online_state.grid_place);
+	}
+#endif
 
 	state.game_player_confirmed_route = 0;
 	state.game_player_route_indicator = ROUTE_INDICATOR_NONE;
@@ -209,8 +234,8 @@ static void init_race_cars(legacy_s16 initialization_mode)
 		state.playerstate.car_route_point_index = LEGACY_S8_WRAP_ADD(route_point, ROUTE_POINT_STEP);
 	}
 
-	calculate_car_start_offset(track_angle, ANGLE_THREE_QUARTER_TURN, &start_column_offset,
-							   &start_row_offset);
+	calculate_car_start_offset(track_angle, ANGLE_THREE_QUARTER_TURN, CAR_START_LONGITUDINAL_OFFSET,
+							   &start_column_offset, &start_row_offset);
 
 	init_car_at_start(&state.opponentstate, &simd_opponent, TRANSMISSION_AUTOMATIC,
 					  start_column_offset, start_row_offset);

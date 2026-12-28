@@ -91,7 +91,13 @@ const legacy_s8 *file_find(const legacy_s8 *query)
 		return file_track_find_first(query);
 	}
 	legacy_s8 car_path[FILE_CAR_PATH_SIZE];
-	const legacy_s8 *found_name = dos_file_find_first(query);
+	const legacy_s8 *found_name = 0;
+#ifdef RESTUNTS_SDL3
+	if (!file_car_is_replaced(query))
+#endif
+	{
+		found_name = dos_file_find_first(query);
+	}
 	if (found_name == 0 && file_car_resolve(query, car_path)) {
 #ifdef RESTUNTS_SDL3
 		/* Archive members are logical files, outside native enumeration. Exact

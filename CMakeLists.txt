@@ -1068,6 +1068,11 @@ if(RESTUNTS_BUILD_TESTS)
     else()
         set(restunts_test_gc_sections "LINKER:--gc-sections")
     endif()
+    if(MINGW)
+        # The PE linker also resolves the references of discarded sections.
+        # Link-time optimization removes the unrelated code before that.
+        list(APPEND restunts_test_section_options -flto=auto)
+    endif()
     target_compile_options(test-extended-replay-runtime PRIVATE ${restunts_test_section_options})
     target_link_options(test-extended-replay-runtime PRIVATE ${restunts_test_gc_sections})
     enable_testing()
