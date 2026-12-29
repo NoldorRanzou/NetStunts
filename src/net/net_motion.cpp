@@ -1,5 +1,7 @@
 #include "net_motion.h"
 
+#include <stddef.h>
+
 namespace
 {
 

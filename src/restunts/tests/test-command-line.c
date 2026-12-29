@@ -261,7 +261,7 @@ static void test_aliases_and_version(void)
 			   COMMAND_LINE_SUCCESS);
 		assert(strcmp(long_form_output, output) == 0);
 	}
-	expect_text("NetStunts, based on Chocolate Stunts (Restunts)");
+	expect_text("NetStunts by Noldor Ranzou, based on Chocolate Stunts (Restunts)");
 	expect_text(COMMAND_LINE_TEST_VERSION);
 	assert(strstr(output, "0123456789") == NULL);
 	assert(strstr(output, "--help") == NULL);
