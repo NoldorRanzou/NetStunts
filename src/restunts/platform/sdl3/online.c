@@ -38,7 +38,6 @@
 #include "sdl3.h"
 #include "touch.h"
 
-#define ONLINE_WINDOW_TITLE "NetStunts"
 #define ONLINE_LOBBY_DELAY_MS 5U
 #define ONLINE_HIDDEN_DELAY_MS 10U
 #define ONLINE_CAR_CAPACITY 256U
@@ -513,7 +512,7 @@ static void online_run_room(void)
 	}
 	net_stunts_stop();
 	sdl3_platform_set_network_update(NULL);
-	SDL_SetWindowTitle(sdl3_video_window(), ONLINE_WINDOW_TITLE);
+	SDL_SetWindowTitle(sdl3_video_window(), SDL3_WINDOW_TITLE);
 }
 
 /* A race that was kept in a file. */
@@ -532,7 +531,7 @@ static void online_run_replay(void)
 	}
 	net_stunts_stop();
 	sdl3_platform_set_network_update(NULL);
-	SDL_SetWindowTitle(sdl3_video_window(), ONLINE_WINDOW_TITLE);
+	SDL_SetWindowTitle(sdl3_video_window(), SDL3_WINDOW_TITLE);
 }
 
 static void online_run(void)

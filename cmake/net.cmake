@@ -96,6 +96,9 @@ target_sources(restunts PRIVATE ${online_directory}/online.c ${online_directory}
     ${online_directory}/online_rivals.c ${online_directory}/online_route.c
     ${online_directory}/online_server.c)
 target_link_libraries(restunts PRIVATE restunts_lobby)
+# The title of the window has the version, with a room and without it.
+set_property(SOURCE ${online_directory}/video.c ${online_directory}/online.c APPEND PROPERTY
+    COMPILE_DEFINITIONS "SDL3_WINDOW_TITLE=\"NetStunts ${NETSTUNTS_VERSION}\"")
 # The dump tools share main.c and the game library, but never go online.
 target_compile_definitions(restunts PRIVATE RESTUNTS_ONLINE)
 

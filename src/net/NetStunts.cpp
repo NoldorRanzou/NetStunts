@@ -11,7 +11,7 @@ namespace
 {
 
 const legacy_u32 MS_PER_SECOND = 1000U;
-const legacy_char TITLE_PREFIX[] = "NetStunts - ";
+const legacy_char TITLE_PREFIX[] = "NetStunts " NETSTUNTS_VERSION " - ";
 /* Inside the directory with the game data. */
 const legacy_char DOWNLOAD_DIRECTORY[] = "online";
 /* The options and the events of a dedicated server, in the same place. */

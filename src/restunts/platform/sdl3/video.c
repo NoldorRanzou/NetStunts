@@ -995,7 +995,7 @@ void dos_video_set_mode_13h(void)
 #ifdef __DJGPP__
 	/* The direct framebuffer supports indexed and truecolour VESA modes. */
 	SDL_SetHint(SDL_HINT_DOS_ALLOW_DIRECT_FRAMEBUFFER, "1");
-	window = SDL_CreateWindow("NetStunts", SDL3_SCREEN_WIDTH, SDL3_SCREEN_HEIGHT,
+	window = SDL_CreateWindow(SDL3_WINDOW_TITLE, SDL3_SCREEN_WIDTH, SDL3_SCREEN_HEIGHT,
 							  SDL_WINDOW_FULLSCREEN);
 #else
 	SDL_WindowFlags window_flags = SDL_WINDOW_RESIZABLE;
@@ -1012,7 +1012,7 @@ void dos_video_set_mode_13h(void)
 #if !defined(__ANDROID__) && !defined(__EMSCRIPTEN__)
 	initial_window_size(&initial_width, &initial_height);
 #endif
-	window = SDL_CreateWindow("NetStunts", initial_width, initial_height, window_flags);
+	window = SDL_CreateWindow(SDL3_WINDOW_TITLE, initial_width, initial_height, window_flags);
 #endif
 	if (window == NULL) {
 		video_fail("Create game window");
