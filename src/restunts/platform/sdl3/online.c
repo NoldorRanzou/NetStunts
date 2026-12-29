@@ -32,6 +32,7 @@
 #include "../../c/ui/ui_dialog.h"
 #include "../../../net/NetStunts.h"
 #include "../../../net/net_lobby.h"
+#include "../../../net/net_table.h"
 #include "online.h"
 #include "online_race.h"
 #include "sdl3.h"
@@ -419,9 +420,13 @@ static void online_run_race(const struct NET_STUNTS_RACE *race)
 		gameconfig.game_recordedframes = 0;
 		extended_menu_begin_track_recording();
 		show_waiting();
+		net_table_open(sdl3_video_window(), sdl3_video_renderer());
+		sdl3_video_set_frame_overlay(net_table_draw);
 		sdl3_platform_set_event_hook(online_race_event);
 		run_game();
 		sdl3_platform_set_event_hook(NULL);
+		sdl3_video_set_frame_overlay(NULL);
+		net_table_close();
 		online_state.racing = false;
 		online_race_end();
 		online_cars.count = 0;
@@ -516,6 +521,7 @@ static void online_run_replay(void)
 {
 	struct NET_STUNTS_RACE race;
 	sdl3_platform_set_network_update(online_update);
+	online_name_cars();
 	online_offer_tracks();
 	net_stunts_tracks_ready();
 	if (net_stunts_get_race(&race)) {

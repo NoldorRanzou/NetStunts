@@ -31,7 +31,8 @@ Options          Names, map, recording, updates, and the port of the router.
 
 In the room: R when you are ready, C to change the car, Y to write.
 In the race: Y writes, R returns to the track in Laps and Cup, T changes the car
-that you watch, N hides the names and G the map. Controllers work everywhere.
+that you watch, N hides the names and G the map. Hold Tab to see the table of players;
+the options change that key. Controllers work everywhere.
 
 To play alone, choose the sign "Opponent" and then the bots. They are easy, medium
 or hard: in the room, choose a bot to change it, or a player to kick or ban them.

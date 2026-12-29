@@ -44,6 +44,10 @@ void sdl3_video_palette_color(legacy_u8 index, legacy_u8 *red, legacy_u8 *green,
  * game's own frames stay hidden. */
 SDL_Renderer *sdl3_video_begin_overlay(void);
 void sdl3_video_end_overlay(void);
+/* NULL if frames go to the window without one. */
+SDL_Renderer *sdl3_video_renderer(void);
+/* Something to draw over each frame, just before it appears, or NULL. */
+void sdl3_video_set_frame_overlay(void (*draw)(SDL_Renderer *renderer));
 void sdl3_video_window_to_game(legacy_f32 window_x, legacy_f32 window_y, legacy_f32 *x,
 							   legacy_f32 *y);
 void sdl3_video_game_to_window(legacy_f32 x, legacy_f32 y, legacy_f32 *window_x,

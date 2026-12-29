@@ -55,8 +55,8 @@ NetSession::NetSession(const std::string &download_directory)
 	  frame_rate(0), game(), own_vote(NET_VOTE_NONE), own_mode_vote(NET_VOTE_NONE),
 	  own_rematch(false), ready_race(0), finished_race(0), left_race(0), on_grid(false),
 	  race_start(0), own_progress(0), max_ping(0), max_spectators(NET_MAX_SPECTATORS), pings_at(0),
-	  keeps_races(false), recording_since(0), replay_next(0), replay_time(0), replay_updated_at(0),
-	  replay_speed(0), replay_paused(false)
+	  laps(), keeps_races(false), recording_since(0), replay_next(0), replay_time(0),
+	  replay_updated_at(0), replay_speed(0), replay_paused(false)
 {
 	server_address.host = ENET_HOST_ANY;
 	server_address.port = ENET_PORT_ANY;
@@ -355,6 +355,7 @@ void NetSession::prepare_race(const NetRace &race)
 	trips.reset();
 	for (size_t slot = 0; slot < NET_MAX_PLAYERS; ++slot) {
 		motions[slot].reset(race.frame_rate);
+		laps[slot] = 0;
 	}
 }
 
@@ -394,6 +395,7 @@ void NetSession::send_pose(legacy_u8 slot, const NET_STUNTS_POSE &pose)
 	if (slot == own_slot) {
 		own_progress = pose.progress;
 		trips.add(slot, pose.progress, clock());
+		laps[slot] = pose.lap;
 		if (racing(current_race.id)) {
 			record(message);
 		}
@@ -418,6 +420,7 @@ bool NetSession::receive_pose(const NetMessage &message)
 	}
 	motions[message.slot].add(message.pose, clock());
 	trips.add(message.slot, message.pose.progress, clock());
+	laps[message.slot] = message.pose.lap;
 	record(message);
 	if (rules) {
 		events.pose(*player, view(), message.pose, enet_time_get());

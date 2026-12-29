@@ -79,7 +79,7 @@ NetRoomInfo room_info()
 		++(room.players[index].bot ? info.bots : info.players);
 	}
 	info.max_players = NET_MAX_PLAYERS;
-	info.spectators = room.spectators;
+	info.spectators = static_cast<legacy_u8>(room.spectators.size());
 	info.has_password = session.has_password();
 	info.playing = room.phase >= NET_PHASE_LOADING && room.phase <= NET_PHASE_RACING;
 	if (room.winner < room.proposals.size()) {

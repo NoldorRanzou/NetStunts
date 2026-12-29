@@ -19,6 +19,11 @@ const legacy_char UPDATES[] = "updates";
 const legacy_char SHOW_NAMES[] = "names";
 const legacy_char SHOW_MAP[] = "map";
 const legacy_char RECORD[] = "record";
+const legacy_char TABLE_KEY[] = "tablekey";
+const legacy_char TABLE_BUTTON[] = "tablebutton";
+const legacy_char USUAL_TABLE_KEY[] = "Tab";
+/* Left of the directions, which has no other use in a room. */
+const legacy_char USUAL_TABLE_BUTTON[] = "dpleft";
 const legacy_char USUAL_MASTER[] = "bdbros.ddns.net";
 const legacy_char OFF[] = "0";
 const legacy_u8 USUAL_LAPS = 3U;
@@ -60,7 +65,8 @@ void read_game_number(const std::string &key, const std::string &value, NET_STUN
 
 NetSettings::NetSettings()
 	: game(), master(USUAL_MASTER), listed(true), open_port(true), updates(true),
-	  names(true), map(true), record(true)
+	  names(true), map(true), table_key(USUAL_TABLE_KEY), table_button(USUAL_TABLE_BUTTON),
+	  record(true)
 {
 	game.mode = NET_STUNTS_CLASSIC;
 	game.collisions = 1U;
@@ -105,6 +111,10 @@ NetSettings net_settings_load()
 			settings.names = value != OFF;
 		} else if (key == SHOW_MAP) {
 			settings.map = value != OFF;
+		} else if (key == TABLE_KEY) {
+			settings.table_key = value;
+		} else if (key == TABLE_BUTTON) {
+			settings.table_button = value;
 		} else if (key == RECORD) {
 			settings.record = value != OFF;
 		} else {
@@ -127,6 +137,8 @@ void net_settings_save(const NetSettings &settings)
 		 << UPDATES << '=' << settings.updates << '\n'
 		 << SHOW_NAMES << '=' << settings.names << '\n'
 		 << SHOW_MAP << '=' << settings.map << '\n'
+		 << TABLE_KEY << '=' << settings.table_key << '\n'
+		 << TABLE_BUTTON << '=' << settings.table_button << '\n'
 		 << RECORD << '=' << settings.record << '\n';
 	for (size_t index = 0; index < GAME_NUMBER_COUNT; ++index) {
 		legacy_u32 value = settings.game.*GAME_NUMBERS[index].field;

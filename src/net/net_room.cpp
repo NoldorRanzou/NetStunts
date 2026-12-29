@@ -111,10 +111,10 @@ void NetRoomHost::set_dedicated()
 	dedicated = true;
 }
 
-void NetRoomHost::set_spectators(legacy_u8 count)
+void NetRoomHost::set_spectators(const std::vector<std::string> &names)
 {
-	changed = changed || current.spectators != count;
-	current.spectators = count;
+	changed = changed || current.spectators != names;
+	current.spectators = names;
 }
 
 void NetRoomHost::set_bot_level(legacy_u8 slot, legacy_u8 level)

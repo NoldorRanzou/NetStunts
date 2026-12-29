@@ -152,13 +152,13 @@ void NetSession::host_greet(ENetPeer *peer, const NetMessage &hello)
 	}
 	if (spectator) {
 		record.seat = free_seat();
-		rules->set_spectators(static_cast<legacy_u8>(count_spectators() + 1U));
 		write_log(name + " watches the room.");
 	}
 	record.stage = PEER_PLAYING;
 	record.slot = slot;
 	record.name = name;
 	record.needs_race = true;
+	rules->set_spectators(spectator_names());
 	std::string known = name == hello.text ? name : hello.text + ", now " + name + ",";
 	write_detail(known + " connected from " + record.address + ".");
 	NetMessage welcome;
@@ -277,7 +277,7 @@ void NetSession::host_peer_left(ENetPeer *peer)
 	}
 	record.stage = PEER_CLOSING;
 	if (record.slot == NET_NO_SLOT) {
-		rules->set_spectators(count_spectators());
+		rules->set_spectators(spectator_names());
 		write_log(record.name + " stopped watching.");
 	} else {
 		rules->leave(record.slot);
@@ -299,21 +299,21 @@ legacy_u8 NetSession::host_door(const std::string &address, const NetMessage &he
 	if (has_password() && hello.password != settings.password) {
 		return NET_REFUSAL_PASSWORD;
 	}
-	if (hello.slot == NET_NO_SLOT && count_spectators() >= max_spectators) {
+	if (hello.slot == NET_NO_SLOT && spectator_names().size() >= max_spectators) {
 		return NET_REFUSAL_FULL;
 	}
 	return 0;
 }
 
-legacy_u8 NetSession::count_spectators() const
+std::vector<std::string> NetSession::spectator_names() const
 {
-	legacy_u8 count = 0;
+	std::vector<std::string> names;
 	for (size_t index = 0; index < peers.size(); ++index) {
 		if (peers[index].stage == PEER_PLAYING && peers[index].slot == NET_NO_SLOT) {
-			++count;
+			names.push_back(peers[index].name);
 		}
 	}
-	return count;
+	return names;
 }
 
 /* The first one that no other spectator has. */
@@ -458,8 +458,8 @@ void NetSession::set_password(const std::string &password)
 void NetSession::update_pings()
 {
 	enet_uint32 now = enet_time_get();
-	/* A race does not show them, and has better things to send. */
-	if (now - pings_at < PINGS_MS || rules->room().phase == NET_PHASE_RACING) {
+	/* The table shows them during the race too. */
+	if (now - pings_at < PINGS_MS) {
 		return;
 	}
 	pings_at = now;

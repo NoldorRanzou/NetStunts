@@ -29,6 +29,9 @@ struct NetSettings {
 	/* What the race shows: the names over the cars, and the map. */
 	bool names;
 	bool map;
+	/* What opens the table of the race, with the names that SDL gives to them. */
+	std::string table_key;
+	std::string table_button;
 	/* Keep each race in a file, to watch it again. */
 	bool record;
 

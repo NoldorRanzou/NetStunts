@@ -278,9 +278,9 @@ void NetCommands::status(const Words &)
 		switch_text(game.mode_vote != 0));
 	say("Track vote " + switch_text(game.host_picks == 0) + ", player votes " +
 		switch_text(votes_allowed) + ", public list " + switch_text(in_list) + ", UPnP " +
-		switch_text(open_port) + ", password " +
-		switch_text(session->has_password()) + ", spectators " + number_text(room.spectators) +
-		"/" + number_text(session->spectator_limit()));
+		switch_text(open_port) + ", password " + switch_text(session->has_password()) +
+		", spectators " + number_text(static_cast<legacy_u32>(room.spectators.size())) + "/" +
+		number_text(session->spectator_limit()));
 }
 
 void NetCommands::players(const Words &)

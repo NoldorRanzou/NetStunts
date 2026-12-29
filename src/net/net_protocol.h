@@ -15,7 +15,7 @@
  * memory, so different platforms understand each other. Raise the version
  * whenever a message changes. */
 static const legacy_u32 NET_PROTOCOL_MAGIC = 0x4C4E5453UL; /* "STNL" */
-static const legacy_u16 NET_PROTOCOL_VERSION = 6U;
+static const legacy_u16 NET_PROTOCOL_VERSION = 7U;
 
 static const legacy_u8 NET_CHANNEL_RACE = 0U;
 static const legacy_u8 NET_CHANNEL_LOBBY = 1U;
@@ -154,15 +154,14 @@ struct NetRoom {
 	legacy_u8 winner_slot;
 	/* The players asked for the same race again, and this is it. */
 	bool rematch;
-	/* How many people only watch. */
-	legacy_u8 spectators;
+	/* The names of those who only watch. */
+	std::vector<std::string> spectators;
 	/* In slot order. */
 	std::vector<NetPlayer> players;
 
 	NetRoom()
 		: phase(NET_PHASE_WAITING), seconds_left(0), race_id(0), race_clock(0), game(),
-		  cup_race(0), winner(NET_VOTE_NONE), winner_slot(NET_NO_SLOT), rematch(false),
-		  spectators(0)
+		  cup_race(0), winner(NET_VOTE_NONE), winner_slot(NET_NO_SLOT), rematch(false)
 	{
 	}
 	const NetPlayer *player(legacy_u8 slot) const;
@@ -249,7 +248,8 @@ struct NetMessage {
 
 	NetMessage()
 		: type(0), version(NET_PROTOCOL_VERSION), slot(0), refusal(0), vote(NET_VOTE_NONE),
-		  mode_vote(NET_VOTE_NONE), rematch(false), outcome(NET_OUTCOME_NONE), time(0), offset(0), pose()
+		  mode_vote(NET_VOTE_NONE), rematch(false), outcome(NET_OUTCOME_NONE), time(0), offset(0),
+		  pose()
 	{
 	}
 };

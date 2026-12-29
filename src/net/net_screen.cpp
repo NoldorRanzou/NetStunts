@@ -1,5 +1,6 @@
 #include "net_screen.h"
 #include "net_lobby.h"
+#include "net_table.h"
 #include "backends/imgui_impl_sdl3.h"
 #include "backends/imgui_impl_sdlrenderer3.h"
 #include <stdio.h>
@@ -268,7 +269,7 @@ bool screen_draw_button(const legacy_char *label, legacy_f32 scale)
 	return ImGui::Button(label, ImVec2(-1.0F, SCREEN_BUTTON_HEIGHT * scale));
 }
 
-legacy_f32 screen_begin()
+legacy_f32 screen_new_frame()
 {
 	legacy_int width;
 	legacy_int height;
@@ -278,6 +279,12 @@ legacy_f32 screen_begin()
 	ImGui_ImplSDLRenderer3_NewFrame();
 	ImGui_ImplSDL3_NewFrame();
 	ImGui::NewFrame();
+	return scale;
+}
+
+legacy_f32 screen_begin()
+{
+	legacy_f32 scale = screen_new_frame();
 	const ImGuiViewport *viewport = ImGui::GetMainViewport();
 	ImGui::SetNextWindowPos(viewport->Pos);
 	ImGui::SetNextWindowSize(viewport->Size);
@@ -287,14 +294,19 @@ legacy_f32 screen_begin()
 	return scale;
 }
 
-void screen_end()
+void screen_draw_over()
 {
-	ImGui::End();
 	ImGui::Render();
 	const ImVec2 &pixels = ImGui::GetIO().DisplayFramebufferScale;
 	SDL_SetRenderScale(renderer, pixels.x, pixels.y);
-	SDL_RenderClear(renderer);
 	ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+}
+
+void screen_end()
+{
+	ImGui::End();
+	SDL_RenderClear(renderer);
+	screen_draw_over();
 	SDL_RenderPresent(renderer);
 }
 
@@ -316,6 +328,9 @@ void net_lobby_open(SDL_Window *game_window, SDL_Renderer *game_renderer)
 
 legacy_u8 net_lobby_event(const SDL_Event *event)
 {
+	if (table_choose_event(event)) {
+		return 1;
+	}
 	SDL_Event own_event = *event;
 	if ((event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP) &&
 		event->key.windowID == 0) {

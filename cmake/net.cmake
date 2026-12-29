@@ -77,7 +77,8 @@ target_compile_definitions(restunts_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTION
     IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
 target_link_libraries(restunts_imgui PUBLIC SDL3::SDL3)
 add_library(restunts_lobby STATIC ${net_directory}/net_lobby.cpp ${net_directory}/net_menu.cpp
-    ${net_directory}/net_screen.cpp)
+    ${net_directory}/net_player_text.cpp ${net_directory}/net_screen.cpp
+    ${net_directory}/net_table.cpp)
 target_link_libraries(restunts_lobby PUBLIC restunts_imgui restunts_net)
 target_compile_options(restunts_lobby PRIVATE -fsigned-char -Wall -Wextra)
 set_target_properties(restunts_imgui restunts_lobby PROPERTIES

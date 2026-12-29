@@ -66,6 +66,12 @@ The names over the other cars go away with **N**, and the map of the corner with
 **G**. The list of the race shows how many seconds separate the cars. The same
 options are in the online screen, for all the races.
 
+Holding **Tab**, or the left of the directions of a controller, opens a table with the
+track and everybody in the room: place, car, lap, time or distance to the leader,
+ping, and points of the cup. Below are those who drive in the next race and the
+spectators. The options of the online screen change the key and the button, which
+`online.cfg` keeps as `tablekey` and `tablebutton`.
+
 ## Watching a race again
 
 The game keeps each race of a room in a file of the directory `races`, inside the
@@ -273,7 +279,9 @@ cannot be loaded.
 | `net_upnp.*` | Opens the port of the room in the router |
 | `net_release.*`, `net_update.*` | Which version is the latest, and its installation |
 | `net_menu.cpp`, `net_lobby.*` | Online screen, and screen of the room, with Dear ImGui |
-| `net_screen.*` | Style, keyboard and controller of both |
+| `net_table.*` | Table over the race, and the choice of its key |
+| `net_player_text.*` | What the room and the table say in the same way |
+| `net_screen.*` | Style, keyboard and controller of all of them |
 | `net_settings.*` | What the online screen remembers |
 | `tests/` | Tests with real local connections, a full race and a list of rooms |
 

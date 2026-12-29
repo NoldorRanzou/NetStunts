@@ -53,7 +53,7 @@ class NetRoomHost
 	/* A dedicated server has no player of its own, and its bots only drive
 	 * against somebody. */
 	void set_dedicated();
-	void set_spectators(legacy_u8 count);
+	void set_spectators(const std::vector<std::string> &names);
 	/* The next race is on this track, without a vote. Returns its title, or an
 	 * empty text if there is no such track. */
 	std::string pick_track(const std::string &name);

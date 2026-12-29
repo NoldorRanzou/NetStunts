@@ -141,6 +141,11 @@ class NetSession
 	bool pose(legacy_u8 slot, legacy_u32 now, NET_STUNTS_POSE *result) const;
 	/* Everybody in the race, from first to last at this moment. */
 	std::vector<NetPlayer> ranking() const;
+	/* The lap that a car of the race is doing, from 1. */
+	legacy_u8 lap(legacy_u8 slot) const
+	{
+		return slot < NET_MAX_PLAYERS && laps[slot] != 0 ? laps[slot] : 1U;
+	}
 	/* The race being prepared or driven. */
 	const NetRace &race() const
 	{
@@ -306,6 +311,8 @@ class NetSession
 	enet_uint32 pings_at;
 	std::vector<NetRequest> requests;
 	std::vector<NetLogLine> log;
+	/* As the last position of each car says, or zero. */
+	legacy_u8 laps[NET_MAX_PLAYERS];
 	bool keeps_races;
 	NetRecorder recorder;
 	legacy_u32 recording_since;
@@ -362,7 +369,7 @@ class NetSession
 	void host_greet(ENetPeer *peer, const NetMessage &hello);
 	bool host_player_message(PeerRecord *record, const NetMessage &message);
 	legacy_u8 host_door(const std::string &address, const NetMessage &hello) const;
-	legacy_u8 count_spectators() const;
+	std::vector<std::string> spectator_names() const;
 	legacy_u8 free_seat() const;
 	void log_votes(const NetRoom &before, const NetRoom &after);
 	static legacy_u32 number_of(const PeerRecord &record);

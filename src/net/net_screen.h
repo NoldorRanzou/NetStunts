@@ -26,7 +26,11 @@ static const ImVec4 SCREEN_PROBLEM(1.0F, 0.45F, 0.40F, 1.0F);
 /* The options of this player, which the file keeps. */
 NetSettings &screen_settings();
 
-/* Start a frame with one window that fills the screen. Returns the scale. */
+/* Start a frame, without a window. Returns the scale. */
+legacy_f32 screen_new_frame();
+/* Put what the frame has over what the window already has. */
+void screen_draw_over();
+/* The same with one window that fills the screen. */
 legacy_f32 screen_begin();
 void screen_end();
 

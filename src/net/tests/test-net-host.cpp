@@ -226,7 +226,8 @@ void test_server()
 	guest.spectate = true;
 	CHECK(eye.open(guest, &error));
 	CHECK(run_until(all, [&]() {
-		return ana.players().size() == 2 && eye.players().size() == 2 && ana.view().spectators == 1;
+		return ana.players().size() == 2 && eye.players().size() == 2 &&
+			   ana.view().spectators == std::vector<std::string>(1, "Eye");
 	}));
 	CHECK(eye.local_slot() == NET_NO_SLOT && server.people().size() == 3 &&
 		  server.people()[2].number == 9 && server.people()[2].spectator);

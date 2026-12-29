@@ -1,6 +1,7 @@
 #include <SDL3/SDL.h>
 #include "../../c/online_state.h"
 #include "../../../net/NetStunts.h"
+#include "../../../net/net_table.h"
 #include "online_race.h"
 #include "sdl3.h"
 
@@ -60,6 +61,10 @@ static legacy_u8 chat_event(const SDL_Event *event)
 {
 	if (event->type == SDL_EVENT_KEY_DOWN) {
 		return chat_key(event->key.key);
+	}
+	/* Its key may have been down since before. */
+	if (net_table_event(event)) {
+		return 1;
 	}
 	if (event->type != SDL_EVENT_TEXT_INPUT) {
 		/* The game still has to know what was released. */

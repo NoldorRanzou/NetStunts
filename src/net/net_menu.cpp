@@ -2,6 +2,7 @@
 #include "net_client.h"
 #include "net_lobby.h"
 #include "net_screen.h"
+#include "net_table.h"
 #include "net_update.h"
 
 namespace
@@ -322,6 +323,7 @@ bool draw_options(legacy_f32)
 {
 	ImGui::Checkbox("Show the names of the others in the race (key N)", &screen_settings().names);
 	ImGui::Checkbox("Show the map in the race (key G)", &screen_settings().map);
+	table_draw_options();
 	ImGui::Checkbox("Keep my races, to watch them again", &screen_settings().record);
 	ImGui::Checkbox("Open the port of my rooms in the router (UPnP)",
 					&screen_settings().open_port);

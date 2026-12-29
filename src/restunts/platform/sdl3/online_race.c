@@ -13,6 +13,7 @@
 #include "../../c/online_cars.h"
 #include "../../c/online_state.h"
 #include "../../c/race/race_stats.h"
+#include "../../../net/net_table.h"
 #include "online.h"
 #include "online_race.h"
 
@@ -381,6 +382,9 @@ static legacy_s16 race_handle_replay_key(legacy_s16 key)
 legacy_u8 online_race_event(const SDL_Event *event)
 {
 	struct NET_STUNTS_REPLAY replay;
+	if (net_table_event(event)) {
+		return 1;
+	}
 	if (event->type != SDL_EVENT_GAMEPAD_BUTTON_DOWN || !online_state.watching) {
 		return 0;
 	}

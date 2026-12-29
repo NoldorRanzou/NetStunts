@@ -75,6 +75,7 @@ static legacy_u64 last_present;
 static legacy_u8 palette_changed = true;
 static legacy_u8 drawing_frame;
 static legacy_u8 overlay_active;
+static void (*frame_overlay)(SDL_Renderer *renderer);
 static legacy_u8 adaptive_frame;
 static legacy_u8 measured_frame;
 static legacy_u64 render_frame_started;
@@ -439,6 +440,16 @@ SDL_Renderer *sdl3_video_begin_overlay(void)
 	return renderer;
 }
 
+SDL_Renderer *sdl3_video_renderer(void)
+{
+	return renderer;
+}
+
+void sdl3_video_set_frame_overlay(void (*draw)(SDL_Renderer *renderer))
+{
+	frame_overlay = draw;
+}
+
 void sdl3_video_end_overlay(void)
 {
 	overlay_active = false;
@@ -711,6 +722,9 @@ static void present_texture(legacy_u8 new_frame)
 		sdl3_soft_keyboard_draw(renderer, window, palette_colors);
 	} else {
 		sdl3_touch_draw(renderer, window);
+	}
+	if (frame_overlay != NULL) {
+		frame_overlay(renderer);
 	}
 	legacy_u64 present_started = SDL_GetTicksNS();
 	if (!SDL_RenderPresent(renderer)) {

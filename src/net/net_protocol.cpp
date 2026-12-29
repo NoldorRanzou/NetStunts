@@ -380,7 +380,10 @@ void write_room(Writer *writer, const NetRoom &room)
 	writer->u8(room.winner);
 	writer->u8(room.winner_slot);
 	writer->u8(room.rematch);
-	writer->u8(room.spectators);
+	writer->u8(static_cast<legacy_u8>(room.spectators.size()));
+	for (size_t index = 0; index < room.spectators.size(); ++index) {
+		writer->text(room.spectators[index]);
+	}
 	writer->u8(static_cast<legacy_u8>(room.players.size()));
 	for (size_t index = 0; index < room.players.size(); ++index) {
 		const NetPlayer &player = room.players[index];
@@ -417,7 +420,10 @@ bool read_room(Reader *reader, NetRoom *room)
 	room->winner = reader->u8();
 	room->winner_slot = reader->optional_slot();
 	room->rematch = reader->u8() != 0;
-	room->spectators = reader->below(NET_MAX_SPECTATORS + 1U);
+	size_t spectators = reader->below(NET_MAX_SPECTATORS + 1U);
+	for (size_t index = 0; reader->ok() && index < spectators; ++index) {
+		room->spectators.push_back(reader->text());
+	}
 	if (room->winner != NET_VOTE_NONE && room->winner >= room->proposals.size()) {
 		return false;
 	}

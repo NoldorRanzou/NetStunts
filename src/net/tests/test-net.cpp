@@ -200,7 +200,7 @@ void test_protocol()
 		  read.pose.rotation[1] == -300 && read.pose.suspension[3] == -7 &&
 		  read.pose.rpm == 9000 && read.pose.progress == 80000);
 
-	const legacy_u8 expected_hello[] = {1, 'S', 'T', 'N', 'L', 6, 0, 2, 'Y', 'o', 0, 1};
+	const legacy_u8 expected_hello[] = {1, 'S', 'T', 'N', 'L', 7, 0, 2, 'Y', 'o', 0, 1};
 	NetMessage hello;
 	hello.type = NET_MESSAGE_HELLO;
 	hello.text = "Yo";
