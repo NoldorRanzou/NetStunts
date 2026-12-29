@@ -4,6 +4,7 @@
 #include "net_announcer.h"
 #include "net_commands.h"
 #include "net_session.h"
+#include "net_upnp.h"
 #include "net_votes.h"
 #include <deque>
 #include <map>
@@ -20,6 +21,7 @@ struct NetClient {
 	NetCommands commands;
 	NetVotes votes;
 	NetAnnouncer announcer;
+	NetPortOpener port_opener;
 	std::vector<NetFileKey> tracks;
 	/* What -track asked for, until the tracks are there. */
 	std::string first_track;

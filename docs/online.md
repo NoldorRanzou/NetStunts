@@ -87,7 +87,11 @@ console prints what happens in it.
 A client keeps trying while the room does not answer. It stops only when the
 room is full or uses another version of the game.
 
-To play from another network, the host must forward the UDP port in the router.
+To play from another network, the router of the host must let the UDP port of the
+room in. The host asks for it with UPnP, and the room says whether it worked and
+which address the others can use. The port closes with the room. Routers without
+UPnP need the port forwarded by hand. **Open the port of my rooms in the router**
+in the options, or `UPNP OFF` in a server, turns this off.
 
 ## Dedicated server
 
@@ -113,7 +117,7 @@ leaders, crashes and results. It also reads commands. `HELP` explains them all.
 | `MODE`, `LAPS`, `TIMELIMIT`, `COLLISIONS`, `BOTS` | The game |
 | `TRACK`, `TRACKVOTE`, `START`, `ENDRACE` | The next race and the current one |
 | `VOTES` | The players can vote for some of these, with `!help` in the chat |
-| `MAXPING`, `MAXSPEC`, `PASSWORD`, `ROOM`, `LIST` | The room |
+| `MAXPING`, `MAXSPEC`, `PASSWORD`, `ROOM`, `LIST`, `UPNP` | The room |
 | `SHOW`, `HIDE`, `SOUND`, `CAMERA` | The window, if it has one |
 | `UPDATES`, `CONFIG RELOAD`, `QUIT` | The program |
 
@@ -147,6 +151,14 @@ is `v` and the version in `cmake/net.cmake`, and the packages are
 has a single directory with the name of the file, and the programs inside. The
 second one is for directories without `NetStunts.exe`. The SHA-256 that GitHub
 publishes must match. If anything fails, the previous files return.
+
+## Packages
+
+`bash tools/make_release.sh [owner/repository]`, in the MSYS2 UCRT64 terminal, makes
+both packages in `out/release/`. They have everything except the files of the
+original Stunts, which each player copies to the directory `stunts` of the package.
+The programs look there if the current directory does not have them, and explain it
+if they are missing.
 
 ## NukemNet
 
@@ -210,6 +222,7 @@ cannot be loaded.
 | `net_rooms.*` | Messages of the list of rooms |
 | `net_announcer.*`, `net_browser.*` | A room that appears in the list, and a game that asks for it |
 | `net_master.*`, `src/master/main.cpp` | The program with the list |
+| `net_upnp.*` | Opens the port of the room in the router |
 | `net_release.*`, `net_update.*` | Which version is the latest, and its installation |
 | `net_menu.cpp`, `net_lobby.*` | Online screen, and screen of the room, with Dear ImGui |
 | `net_screen.*` | Style, keyboard and controller of both |
@@ -227,6 +240,7 @@ The race itself is in `src/restunts/platform/sdl3/`:
 | `online_chat.c` | Writing during a race |
 | `online_director.c` | Automatic camera |
 | `online_server.c` | Dedicated server |
+| `online_data.c` | Where the files of the original game are |
 | `online_hud.c` | Texts over the race, drawn by `frame/frame_online_status.c` |
 
 The physics of the original game only moves the car of the player. The bots use

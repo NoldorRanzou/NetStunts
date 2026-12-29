@@ -35,6 +35,7 @@ const legacy_char CONFIG_START[] =
 	"#MAXPING 400\n"
 	"#MAXSPEC 8\n"
 	"#LIST ON\n"
+	"#UPNP ON\n"
 	"#UPDATES ON\n";
 
 std::string number_text(legacy_u32 value)
@@ -103,6 +104,7 @@ const NetCommands::Command NetCommands::COMMANDS[] = {
 	{"PASSWORD", "text|OFF", "Only those who know it can enter", &NetCommands::password},
 	{"ROOM", "name", "The name of the room", &NetCommands::room},
 	{"LIST", "ON|OFF", "Whether the public list shows this room", &NetCommands::list},
+	{"UPNP", "ON|OFF", "Asks the router to open the port of the room", &NetCommands::upnp},
 	{"SHOW", "", "Shows the window, if the server has one", &NetCommands::show},
 	{"HIDE", "", "Hides it. The race goes on", &NetCommands::hide},
 	{"SOUND", "ON|OFF", "The sound of the server", &NetCommands::sound},
@@ -114,7 +116,7 @@ const NetCommands::Command NetCommands::COMMANDS[] = {
 const size_t NetCommands::COMMAND_COUNT = sizeof(COMMANDS) / sizeof(COMMANDS[0]);
 
 NetCommands::NetCommands(NetSession *room_session)
-	: votes_allowed(false), in_list(true), session(room_session)
+	: votes_allowed(false), in_list(true), open_port(true), session(room_session)
 {
 }
 
@@ -273,7 +275,8 @@ void NetCommands::status(const Words &)
 		", time limit " + number_text(game.minutes) + " min, collisions " +
 		switch_text(game.collisions != 0) + ", bots " + number_text(game.bots));
 	say("Track vote " + switch_text(game.host_picks == 0) + ", player votes " +
-		switch_text(votes_allowed) + ", public list " + switch_text(in_list) + ", password " +
+		switch_text(votes_allowed) + ", public list " + switch_text(in_list) + ", UPnP " +
+		switch_text(open_port) + ", password " +
 		switch_text(session->has_password()) + ", spectators " + number_text(room.spectators) +
 		"/" + number_text(session->spectator_limit()));
 }
@@ -561,6 +564,16 @@ void NetCommands::list(const Words &words)
 	if (read_switch(words, &on)) {
 		in_list = on;
 		say(on ? "The public list shows this room." : "The public list does not show this room.");
+	}
+}
+
+void NetCommands::upnp(const Words &words)
+{
+	bool on;
+	if (read_switch(words, &on)) {
+		open_port = on;
+		say(on ? "The router will open the port of the room, if it can."
+			   : "The router is not asked to open the port.");
 	}
 }
 

@@ -22,6 +22,8 @@ struct NetSettings {
 	std::string master;
 	/* Show the own rooms in that list. */
 	bool listed;
+	/* Ask the router to open the port of the own rooms. */
+	bool open_port;
 	/* Look for new versions of the program. */
 	bool updates;
 

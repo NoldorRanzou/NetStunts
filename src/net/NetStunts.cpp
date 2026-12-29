@@ -101,6 +101,26 @@ void update_announcer()
 	}
 }
 
+/* The players of the internet need it to enter. */
+void update_port()
+{
+	const NetOptions &options = client->session.options();
+	if (!client->prepared || client->session.host_rules() == NULL || options.local) {
+		return;
+	}
+	if (client->commands.open_port != client->port_opener.is_open()) {
+		if (client->commands.open_port) {
+			client->port_opener.open(options.port);
+		} else {
+			client->port_opener.close();
+		}
+	}
+	std::string news = client->port_opener.take_news();
+	if (!news.empty()) {
+		net_stunts_report(news.c_str());
+	}
+}
+
 void write_answers(const std::vector<std::string> &lines)
 {
 	for (size_t index = 0; index < lines.size(); ++index) {
@@ -173,6 +193,7 @@ bool net_client_open(const NetOptions &options, const NET_STUNTS_GAME &game, std
 	}
 	NetSettings settings = net_settings_load();
 	client->commands.in_list = settings.listed;
+	client->commands.open_port = settings.open_port;
 	if (options.mode == NET_MODE_HOST && !options.local) {
 		client->announcer.open(client->session.network(), settings.master);
 	}
@@ -232,6 +253,7 @@ void net_stunts_update(void)
 	client->session.update();
 	client->votes.update(enet_time_get());
 	update_announcer();
+	update_port();
 	take_messages();
 	if (is_dedicated()) {
 		read_console();

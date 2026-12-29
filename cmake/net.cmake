@@ -33,6 +33,7 @@ add_library(restunts_net STATIC ${net_directory}/NetStunts.cpp ${net_directory}/
     ${net_directory}/net_motion.cpp
     ${net_directory}/net_protocol.cpp ${net_directory}/net_release.cpp
     ${net_directory}/net_rooms.cpp ${net_directory}/net_update.cpp
+    ${net_directory}/net_upnp.cpp
     ${net_directory}/net_room.cpp ${net_directory}/net_session.cpp
     ${net_directory}/net_session_host.cpp
     ${net_directory}/net_settings.cpp ${net_directory}/net_transfer.cpp
@@ -84,7 +85,8 @@ if(WIN32)
 endif()
 set(online_directory ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3)
 target_sources(restunts PRIVATE ${online_directory}/online.c ${online_directory}/online_bots.c
-    ${online_directory}/online_chat.c ${online_directory}/online_director.c
+    ${online_directory}/online_chat.c ${online_directory}/online_data.c
+    ${online_directory}/online_director.c
     ${online_directory}/online_hud.c ${online_directory}/online_race.c
     ${online_directory}/online_rivals.c ${online_directory}/online_route.c
     ${online_directory}/online_server.c)

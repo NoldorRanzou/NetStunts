@@ -14,6 +14,7 @@ const legacy_char PORT[] = "port";
 const legacy_char ADDRESS[] = "address";
 const legacy_char MASTER[] = "master";
 const legacy_char LISTED[] = "public";
+const legacy_char OPEN_PORT[] = "upnp";
 const legacy_char UPDATES[] = "updates";
 const legacy_char USUAL_MASTER[] = "bdbros.ddns.net";
 const legacy_char OFF[] = "0";
@@ -51,7 +52,8 @@ void read_game_number(const std::string &key, const std::string &value, NET_STUN
 
 } // namespace
 
-NetSettings::NetSettings() : game(), master(USUAL_MASTER), listed(true), updates(true)
+NetSettings::NetSettings()
+	: game(), master(USUAL_MASTER), listed(true), open_port(true), updates(true)
 {
 	game.mode = NET_STUNTS_CLASSIC;
 	game.collisions = 1U;
@@ -87,6 +89,8 @@ NetSettings net_settings_load()
 			settings.master = line.substr(separator + 1U, NET_SETTINGS_ADDRESS_LENGTH);
 		} else if (key == LISTED) {
 			settings.listed = value != OFF;
+		} else if (key == OPEN_PORT) {
+			settings.open_port = value != OFF;
 		} else if (key == UPDATES) {
 			settings.updates = value != OFF;
 		} else {
@@ -105,6 +109,7 @@ void net_settings_save(const NetSettings &settings)
 		 << ADDRESS << '=' << settings.address << '\n'
 		 << MASTER << '=' << settings.master << '\n'
 		 << LISTED << '=' << settings.listed << '\n'
+		 << OPEN_PORT << '=' << settings.open_port << '\n'
 		 << UPDATES << '=' << settings.updates << '\n';
 	for (size_t index = 0; index < GAME_NUMBER_COUNT; ++index) {
 		legacy_u32 value = settings.game.*GAME_NUMBERS[index].field;

@@ -80,9 +80,10 @@ module.exports = function () {
                     description: 'Only for who comes from the list of rooms or by address: the players of this NukemNet room enter without writing it',
                     value: c => c.value ? ['-password', String(c.value)] : []},
                 public: choice(26, 'LIST', 'Public Room', 'The room also appears in the list of rooms of NetStunts', 'On', 'Off'),
-                votes: choice(27, 'VOTES', 'Votes', 'The players may vote with commands in the chat, to kick somebody or change the game. !help shows them', 'On', 'Off'),
-                maxspec: number(28, 'MAXSPEC', 'Max Spectators', 0, 8, 'How many people can watch at the same time'),
-                maxping: {...number(29, 'MAXPING', 'Max Ping', 0, 1000, 'Slower connections must leave (0 = no limit)'), delta: 50},
+                upnp: choice(27, 'UPNP', 'Open Port (UPnP)', 'Asks the router of the host to open the port of the room', 'On', 'Off'),
+                votes: choice(28, 'VOTES', 'Votes', 'The players may vote with commands in the chat, to kick somebody or change the game. !help shows them', 'On', 'Off'),
+                maxspec: number(29, 'MAXSPEC', 'Max Spectators', 0, 8, 'How many people can watch at the same time'),
+                maxping: {...number(30, 'MAXPING', 'Max Ping', 0, 1000, 'Slower connections must leave (0 = no limit)'), delta: 50},
             },
             tips: {html: 'Point NukemNet to the folder that has NetStunts.exe and the files of the original Stunts. The host sends the tracks and cars that others do not have.'},
         };

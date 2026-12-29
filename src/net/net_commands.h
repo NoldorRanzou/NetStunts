@@ -25,6 +25,8 @@ class NetCommands
 	bool votes_allowed;
 	/* Whether the room is in the public list of rooms. */
 	bool in_list;
+	/* Whether the router should let the players of the internet reach it. */
+	bool open_port;
 	/* The file of run_file, for the command that reads it again. */
 	std::string config_path;
 
@@ -77,6 +79,7 @@ class NetCommands
 	void password(const Words &words);
 	void room(const Words &words);
 	void list(const Words &words);
+	void upnp(const Words &words);
 	void show(const Words &words);
 	void hide(const Words &words);
 	void sound(const Words &words);

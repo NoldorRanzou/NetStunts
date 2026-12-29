@@ -2,7 +2,9 @@
 #include "../net_browser.h"
 #include "../net_master.h"
 #include "../net_release.h"
+#include "../net_upnp.h"
 #include "net_test.h"
+#include <thread>
 
 /* The public list of rooms: master server, host and list, all in this computer. */
 
@@ -182,11 +184,163 @@ void test_release()
 	}
 }
 
+/* A router that answers in this computer. */
+class FakeRouter
+{
+	public:
+	std::string last_order;
+	std::string external;
+	/* The error of the next order to open, or an empty text. */
+	std::string error;
+	legacy_u32 opened;
+	legacy_u32 closed;
+
+	FakeRouter() : external("203.0.113.9"), opened(0), closed(0)
+	{
+		ENetAddress address;
+		enet_address_set_host_ip(&address, "127.0.0.1");
+		address.port = ROUTER_PORT;
+		search = enet_socket_create(ENET_SOCKET_TYPE_DATAGRAM);
+		server = enet_socket_create(ENET_SOCKET_TYPE_STREAM);
+		enet_socket_set_option(search, ENET_SOCKOPT_NONBLOCK, 1);
+		enet_socket_set_option(server, ENET_SOCKOPT_NONBLOCK, 1);
+		CHECK(enet_socket_bind(search, &address) == 0 && enet_socket_bind(server, &address) == 0 &&
+			  enet_socket_listen(server, -1) == 0);
+		net_upnp_search_at(address);
+	}
+	~FakeRouter()
+	{
+		enet_socket_destroy(search);
+		enet_socket_destroy(server);
+	}
+	void update()
+	{
+		legacy_char bytes[4096];
+		ENetBuffer buffer;
+		buffer.data = bytes;
+		buffer.dataLength = sizeof(bytes);
+		ENetAddress from;
+		if (enet_socket_receive(search, &from, &buffer, 1) > 0) {
+			/* The first one is a trap: it sends to another computer. */
+			say(search, "HTTP/1.1 200 OK\r\nLOCATION: http://10.1.2.3:1/x\r\n\r\n", &from);
+			say(search, "HTTP/1.1 200 OK\r\nLocation: http://127.0.0.1:27193/a.xml\r\n\r\n", &from);
+		}
+		ENetSocket client = enet_socket_accept(server, NULL);
+		if (client == ENET_SOCKET_NULL) {
+			return;
+		}
+		enet_uint32 condition = ENET_SOCKET_WAIT_RECEIVE;
+		enet_socket_wait(client, &condition, 1000U);
+		legacy_int count = enet_socket_receive(client, NULL, &buffer, 1);
+		say(client, answer(std::string(bytes, count > 0 ? static_cast<size_t>(count) : 0U)), NULL);
+		enet_socket_shutdown(client, ENET_SOCKET_SHUTDOWN_WRITE);
+		enet_socket_destroy(client);
+	}
+
+	private:
+	static const legacy_u16 ROUTER_PORT = 27193U;
+	ENetSocket search;
+	ENetSocket server;
+
+	static void say(ENetSocket socket, const std::string &text, const ENetAddress *address)
+	{
+		ENetBuffer buffer;
+		buffer.data = const_cast<legacy_char *>(text.data());
+		buffer.dataLength = text.size();
+		enet_socket_send(socket, address, &buffer, 1);
+	}
+	std::string answer(const std::string &request)
+	{
+		if (request.compare(0, 11U, "GET /a.xml ") == 0) {
+			/* In two pieces. */
+			return "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n9\r\n<service>\r\n"
+				   "7a\r\n<serviceType>urn:schemas-upnp-org:service:WANIPConnection:1</serviceType>"
+				   "<controlURL>/control</controlURL><x>12345</x></service>\r\n0\r\n\r\n";
+		}
+		if (request.compare(0, 14U, "POST /control ") != 0) {
+			return "HTTP/1.1 404 No\r\n\r\n";
+		}
+		if (request.find("#GetExternalIPAddress\"") != std::string::npos) {
+			return "HTTP/1.1 200 OK\r\n\r\n<NewExternalIPAddress>" + external +
+				   "</NewExternalIPAddress>";
+		}
+		if (request.find("#DeletePortMapping\"") != std::string::npos) {
+			++closed;
+			return "HTTP/1.1 200 OK\r\n\r\n";
+		}
+		last_order = request;
+		if (!error.empty()) {
+			std::string code = error;
+			error.clear();
+			return "HTTP/1.1 500 Error\r\n\r\n<errorCode>" + code + "</errorCode>";
+		}
+		++opened;
+		return "HTTP/1.1 200 OK\r\n\r\n";
+	}
+};
+
+std::string open_with(FakeRouter *router, NetPortOpener *opener)
+{
+	opener->open(27001U);
+	Sessions none;
+	std::string news;
+	CHECK(run_until(none, [&]() {
+		router->update();
+		news = opener->take_news();
+		return !news.empty();
+	}));
+	return news;
+}
+
+void test_router()
+{
+	ENetAddress address;
+	std::string path;
+	CHECK(net_upnp_read_url("HTTP://192.168.0.1:5000/a/b", &address, &path) &&
+		  address.port == 5000U && path == "/a/b");
+	CHECK(net_upnp_read_url("http://192.168.0.1", &address, &path) && address.port == 80U &&
+		  path == "/");
+	CHECK(!net_upnp_read_url("https://192.168.0.1/", &address, &path) &&
+		  !net_upnp_read_url("http://192.168.0.1:70000/", &address, &path) &&
+		  !net_upnp_read_url("http://example/", &address, &path) &&
+		  !net_upnp_read_url("", &address, &path));
+	CHECK(net_upnp_is_public("203.0.113.9") && net_upnp_is_public("172.32.0.1") &&
+		  !net_upnp_is_public("172.31.0.1") && !net_upnp_is_public("100.70.1.1") &&
+		  !net_upnp_is_public("192.168.1.2") && !net_upnp_is_public("x"));
+	NetRouterService service;
+	CHECK(!net_upnp_read_description("<service><serviceType>:WANIPConnection:1", &service));
+
+	FakeRouter router;
+	NetPortOpener opener;
+	std::string news = open_with(&router, &opener);
+	CHECK(news.find("203.0.113.9:27001") != std::string::npos && router.opened == 1U);
+	CHECK(router.last_order.find("<NewInternalClient>127.0.0.1<") != std::string::npos &&
+		  router.last_order.find("<NewExternalPort>27001<") != std::string::npos);
+	/* Closing waits for the router, which here needs its own turn. */
+	std::thread closing([&]() { opener.close(); });
+	Sessions none;
+	CHECK(run_until(none, [&]() {
+		router.update();
+		return router.closed == 1U;
+	}));
+	closing.join();
+	/* It only opens ports without an end. */
+	router.error = "725";
+	router.external = "100.64.0.9";
+	news = open_with(&router, &opener);
+	CHECK(router.opened == 2U && news.find("shares the address") != std::string::npos);
+	CHECK(router.last_order.find("<NewLeaseDuration>0<") != std::string::npos);
+	router.error = "718";
+	news = open_with(&router, &opener);
+	CHECK(news.find("Another computer") != std::string::npos);
+}
+
 } // namespace
 
 void test_rooms()
 {
 	test_release();
+	test_router();
 	NetMaster master;
 	CHECK(master.open(MASTER_PORT));
 	test_packets();

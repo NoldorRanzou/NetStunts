@@ -194,6 +194,8 @@ bool draw_join(legacy_f32 scale)
 
 bool draw_options(legacy_f32)
 {
+	ImGui::Checkbox("Open the port of my rooms in the router (UPnP)",
+					&screen_settings().open_port);
 	bool *updates = &screen_settings().updates;
 	if (ImGui::Checkbox("Install new versions automatically", updates)) {
 		net_update_set_enabled(*updates);

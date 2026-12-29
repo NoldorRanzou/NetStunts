@@ -188,6 +188,15 @@ legacy_int main(legacy_int argc, legacy_char **argv)
 		argument_offset = SDL3_RECOMPLAUNCHER_PLAY_ARGUMENT_COUNT;
 	}
 #endif
+#ifdef RESTUNTS_ONLINE
+	if (argument_offset == 0 && !online_data_is_here()) {
+		if (sdl3_enter_data_directory(online_data_directory()) != SDL3_DIRECTORY_SUCCESS ||
+			!online_data_is_here()) {
+			online_data_explain();
+			return COMMAND_LINE_FAILURE;
+		}
+	}
+#endif
 	argc -= argument_offset;
 	if (argc > (legacy_int)LEGACY_S16_MAX) {
 		fputs("Too many arguments\n", stderr);
