@@ -41,7 +41,8 @@ add_library(restunts_net STATIC ${net_directory}/NetStunts.cpp ${net_directory}/
     ${net_directory}/net_session_host.cpp ${net_directory}/net_session_replay.cpp
     ${net_directory}/net_settings.cpp ${net_directory}/net_transfer.cpp
     ${net_directory}/net_votes.cpp)
-target_link_libraries(restunts_net PUBLIC restunts_enet)
+find_package(Threads REQUIRED)
+target_link_libraries(restunts_net PUBLIC restunts_enet Threads::Threads)
 target_compile_definitions(restunts_net PRIVATE NETSTUNTS_VERSION="${NETSTUNTS_VERSION}"
     NETSTUNTS_WIDE_VERSION=L"${NETSTUNTS_VERSION}"
     NETSTUNTS_REPOSITORY="${NETSTUNTS_REPOSITORY}")
