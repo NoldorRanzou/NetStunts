@@ -335,12 +335,29 @@ legacy_u8 online_race_event(const SDL_Event *event)
 	}
 }
 
+/* The choice stays for the next races. */
+static void race_change_view(legacy_u8 *shown, const legacy_char *on, const legacy_char *off)
+{
+	*shown = !*shown;
+	struct NET_STUNTS_VIEW view = {online_state.show_names, online_state.show_map};
+	net_stunts_set_view(&view);
+	online_hud_notice(*shown ? on : off);
+}
+
 static legacy_s16 online_race_handle_key(legacy_s16 key)
 {
 	switch (key) {
 		case KEY_ESCAPE:
 			/* The bots of a server live in this screen. */
 			return net_stunts_dedicated() != 0;
+		case 'n':
+		case 'N':
+			race_change_view(&online_state.show_names, "Names on", "Names off");
+			return 1;
+		case 'g':
+		case 'G':
+			race_change_view(&online_state.show_map, "Map on", "Map off");
+			return 1;
 		case 'y':
 		case 'Y':
 			online_chat_open();
@@ -391,6 +408,10 @@ void online_race_begin(const struct NET_STUNTS_RACE *race)
 	online_state.held = 1;
 	online_state.watching = 0;
 	online_state.watched = 0;
+	struct NET_STUNTS_VIEW view;
+	net_stunts_get_view(&view);
+	online_state.show_names = view.names;
+	online_state.show_map = view.map;
 	online_state.update = online_race_update;
 	online_state.step = online_race_step;
 	online_state.handle_key = online_race_handle_key;
@@ -400,6 +421,7 @@ void online_race_begin(const struct NET_STUNTS_RACE *race)
 	online_bots_begin(&race->game);
 	online_rivals_begin();
 	online_hud_begin(race);
+	online_map_begin();
 	online_director_begin(race_total_laps());
 }
 

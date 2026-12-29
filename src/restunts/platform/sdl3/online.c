@@ -175,6 +175,7 @@ static void online_name_cars(void)
 		SDL_strlcpy(name, (const legacy_char *)locate_shape_alt(resource, "gnam"), sizeof(name));
 		unload_resource(resource);
 		net_stunts_add_car_name((const legacy_char *)ids[index], name);
+		online_colors_add(ids[index]);
 	}
 }
 
@@ -335,6 +336,9 @@ static legacy_u8 online_load_car(struct ONLINE_CAR *car, const struct NET_STUNTS
 		complete =
 			complete && locate_shape_nofatal(model, (const legacy_s8 *)shapes[index]) != NULL;
 	}
+	if (complete) {
+		car->color = online_colors_paint(model, rival->material);
+	}
 	mmgr_release(model);
 	return complete;
 }
@@ -346,6 +350,12 @@ static void online_prepare_cars(void)
 	legacy_u32 count = net_stunts_get_rivals(rivals);
 	online_cars.count = 0;
 	online_cars.select_files = online_select_car_files;
+	legacy_s8 far *own_model = online_colors_load(gameconfig.game_playercarid);
+	if (own_model != NULL) {
+		online_cars.player_color =
+			online_colors_paint(own_model, (legacy_u8)gameconfig.game_playermaterial);
+		mmgr_release(own_model);
+	}
 	for (legacy_u32 index = 0; index < count; index++) {
 		struct ONLINE_CAR *car = &online_cars.cars[online_cars.count];
 		SDL_zerop(car);

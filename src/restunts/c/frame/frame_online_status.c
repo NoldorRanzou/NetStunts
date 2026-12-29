@@ -10,6 +10,12 @@
 #define ONLINE_STATUS_NOTICES_Y 25
 #define ONLINE_STATUS_TITLE_Y 58
 #define ONLINE_STATUS_INPUT_Y 70
+/* Somebody who watches has a list of cars on the left and no dashboard, so what
+ * is in the center goes to the bottom of the screen or below the list. */
+#define ONLINE_STATUS_WATCHING_TITLE_Y 106
+#define ONLINE_STATUS_WATCHING_INPUT_Y 118
+#define ONLINE_STATUS_WATCHING_NOTICES_Y 150
+#define ONLINE_STATUS_WATCHING_SUBTITLE_Y 179
 #define ONLINE_STATUS_LINE_HEIGHT 9
 #define ONLINE_STATUS_MARGIN 6
 #define ONLINE_STATUS_SCREEN_WIDTH 320
@@ -57,19 +63,28 @@ static void frame_online_draw_text(const legacy_s8 *source, legacy_s16 y,
 
 void frame_online_draw_status(void)
 {
+	legacy_u8 watching = online_state.watching;
+	legacy_s16 map_rows = frame_online_draw_map();
 	for (legacy_u16 line = 0; line < ONLINE_HUD_SIDE_LINES; line++) {
 		legacy_s16 y = (legacy_s16)(ONLINE_STATUS_SIDE_Y + line * ONLINE_STATUS_LINE_HEIGHT);
 		frame_online_draw_text(online_hud.left[line], y, ONLINE_STATUS_LEFT);
-		frame_online_draw_text(online_hud.right[line], y, ONLINE_STATUS_RIGHT);
+		frame_online_draw_text(online_hud.right[line], (legacy_s16)(y + map_rows),
+							   ONLINE_STATUS_RIGHT);
 	}
-	frame_online_draw_text(online_hud.subtitle, ONLINE_STATUS_SUBTITLE_Y, ONLINE_STATUS_CENTER);
+	frame_online_draw_text(online_hud.subtitle,
+						   watching ? ONLINE_STATUS_WATCHING_SUBTITLE_Y
+									: ONLINE_STATUS_SUBTITLE_Y,
+						   ONLINE_STATUS_CENTER);
+	legacy_s16 notices = watching ? ONLINE_STATUS_WATCHING_NOTICES_Y : ONLINE_STATUS_NOTICES_Y;
 	for (legacy_u16 line = 0; line < ONLINE_HUD_NOTICES; line++) {
-		frame_online_draw_text(
-			online_hud.notices[line],
-			(legacy_s16)(ONLINE_STATUS_NOTICES_Y + line * ONLINE_STATUS_LINE_HEIGHT),
-			ONLINE_STATUS_CENTER);
+		frame_online_draw_text(online_hud.notices[line],
+							   (legacy_s16)(notices + line * ONLINE_STATUS_LINE_HEIGHT),
+							   ONLINE_STATUS_CENTER);
 	}
-	frame_online_draw_text(online_hud.title, ONLINE_STATUS_TITLE_Y, ONLINE_STATUS_CENTER);
-	frame_online_draw_text(frame_online_visible_input(), ONLINE_STATUS_INPUT_Y,
+	frame_online_draw_text(online_hud.title,
+						   watching ? ONLINE_STATUS_WATCHING_TITLE_Y : ONLINE_STATUS_TITLE_Y,
+						   ONLINE_STATUS_CENTER);
+	frame_online_draw_text(frame_online_visible_input(),
+						   watching ? ONLINE_STATUS_WATCHING_INPUT_Y : ONLINE_STATUS_INPUT_Y,
 						   ONLINE_STATUS_CENTER);
 }

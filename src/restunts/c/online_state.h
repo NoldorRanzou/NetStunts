@@ -11,6 +11,10 @@ struct VECTOR;
 /* Enough for all the cars below the clock, for somebody who only watches. */
 #define ONLINE_HUD_SIDE_LINES 10U
 #define ONLINE_HUD_NOTICES 3U
+/* The pixels of the screen are taller than wide. */
+#define ONLINE_MAP_WIDTH 60U
+#define ONLINE_MAP_HEIGHT 50U
+#define ONLINE_MAP_CARS 9U
 
 /* What the race and the menus need to know about the online mode. The game
  * library stays independent of the network, which only the program links. */
@@ -32,6 +36,9 @@ struct ONLINE_STATE {
 	legacy_u8 watching;
 	/* The index in online_cars of the car being looked at. */
 	legacy_u8 watched;
+	/* What the player wants to see: the names over the cars, and the map. */
+	legacy_u8 show_names;
+	legacy_u8 show_map;
 	/* Changes when the camera jumps, because nothing can be blended then. */
 	legacy_u8 view;
 	/* Shows the online screens until the player goes back to the main menu.
@@ -55,6 +62,26 @@ struct ONLINE_STATE {
 						  legacy_s16 car_index);
 };
 
+enum ONLINE_MAP_PIXEL { ONLINE_MAP_EMPTY, ONLINE_MAP_BORDER, ONLINE_MAP_ROAD };
+
+/* A car on the map. */
+struct ONLINE_MAP_CAR {
+	legacy_s16 x, y;
+	/* The palette color of its paint. */
+	legacy_u8 color;
+	/* Nonzero for the car on the screen. */
+	legacy_u8 own;
+};
+
+/* The track from above, for a corner of the screen. */
+struct ONLINE_MAP {
+	legacy_u8 pixels[ONLINE_MAP_HEIGHT][ONLINE_MAP_WIDTH];
+	legacy_u8 width, height;
+	legacy_u8 car_count;
+	/* The car on the screen is the last one. */
+	struct ONLINE_MAP_CAR cars[ONLINE_MAP_CARS];
+};
+
 /* Texts over the race. An empty text is not drawn. */
 struct ONLINE_HUD {
 	legacy_s8 title[ONLINE_HUD_TEXT_SIZE];
@@ -69,5 +96,6 @@ struct ONLINE_HUD {
 
 extern struct ONLINE_STATE online_state;
 extern struct ONLINE_HUD online_hud;
+extern struct ONLINE_MAP online_map;
 
 #endif

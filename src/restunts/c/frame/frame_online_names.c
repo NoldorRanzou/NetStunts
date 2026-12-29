@@ -1,6 +1,7 @@
 #include "frame_render_private.h"
 #include "../hires/widescreen.h"
 #include "../online_cars.h"
+#include "../online_state.h"
 #include "../ui/ui_text.h"
 #include "../video/video_color.h"
 
@@ -94,7 +95,7 @@ static void frame_online_draw_name(const struct ONLINE_NAME_LABEL *label,
 
 void frame_online_draw_names(const struct FRAME_CAMERA *camera, const struct RECTANGLE *cliprect)
 {
-	if (multi_replay_is_active() || !frame_multi_replay_has_cars()) {
+	if (!online_state.show_names || multi_replay_is_active() || !frame_multi_replay_has_cars()) {
 		return;
 	}
 	/* From near to far, so the closest names keep their place. */

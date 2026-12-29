@@ -1061,6 +1061,13 @@ void dos_video_set_palette(legacy_u16 start, legacy_u16 count, legacy_u8 *palett
 	palette_changed = true;
 }
 
+void sdl3_video_palette_color(legacy_u8 index, legacy_u8 *red, legacy_u8 *green, legacy_u8 *blue)
+{
+	*red = palette_colors[index].r;
+	*green = palette_colors[index].g;
+	*blue = palette_colors[index].b;
+}
+
 legacy_u8 dos_video_enable_planar_pages(void)
 {
 	/* SDL consumes the game's packed framebuffer; VGA planes are unnecessary. */

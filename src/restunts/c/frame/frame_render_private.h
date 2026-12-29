@@ -69,6 +69,8 @@ void frame_online_begin_interpolation(legacy_u32 fraction);
 /* The car of another player as it is being drawn. */
 const struct MULTI_REPLAY_CAR *frame_online_car(size_t index);
 void frame_online_draw_status(void);
+/* Returns how many rows of the right side it takes. */
+legacy_s16 frame_online_draw_map(void);
 void frame_online_draw_names(const struct FRAME_CAMERA *camera, const struct RECTANGLE *cliprect);
 #endif
 #endif

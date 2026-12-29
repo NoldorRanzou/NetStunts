@@ -87,7 +87,8 @@ if(WIN32)
 endif()
 set(online_directory ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3)
 target_sources(restunts PRIVATE ${online_directory}/online.c ${online_directory}/online_bots.c
-    ${online_directory}/online_chat.c ${online_directory}/online_data.c
+    ${online_directory}/online_chat.c ${online_directory}/online_colors.c
+    ${online_directory}/online_data.c ${online_directory}/online_map.c
     ${online_directory}/online_director.c
     ${online_directory}/online_hud.c ${online_directory}/online_race.c
     ${online_directory}/online_rivals.c ${online_directory}/online_route.c
@@ -107,6 +108,7 @@ install(TARGETS restunts_server restunts_master RUNTIME DESTINATION bin COMPONEN
 
 target_sources(restunts_game PRIVATE ${CMAKE_SOURCE_DIR}/src/restunts/c/online_state.c
     ${CMAKE_SOURCE_DIR}/src/restunts/c/frame/frame_online_names.c
+    ${CMAKE_SOURCE_DIR}/src/restunts/c/frame/frame_online_map.c
     ${CMAKE_SOURCE_DIR}/src/restunts/c/frame/frame_online_status.c
     ${CMAKE_SOURCE_DIR}/src/restunts/c/menu/menu_online_sign.c)
 target_compile_definitions(restunts_game PRIVATE RESTUNTS_ONLINE)

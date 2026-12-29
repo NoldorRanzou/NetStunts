@@ -13,19 +13,30 @@
 #define HUD_HUNDREDTHS 100U
 #define HUD_TIME_SIZE 16U
 /* Letters that fit in a line, for a font that does not have a fixed width. */
-#define HUD_LINE_LENGTH 46U
+#define HUD_LINE_LENGTH 38U
 #define HUD_NAME_LENGTH 14
 /* The list of cars starts below the clock and the name of the one on the screen. */
 #define HUD_LIST_LINE 2U
+/* The time between two cars changes too fast to read it otherwise. */
+#define HUD_GAP_MS 500U
+#define HUD_GAP_TENTH_MS 100U
+#define HUD_TENTHS 10U
+#define HUD_AHEAD_LINE 0U
+#define HUD_BEHIND_LINE 1U
 
 static struct NET_STUNTS_RACE hud_race;
 static legacy_u32 hud_updated_at;
+static legacy_u32 hud_gaps_at;
+/* How far each car is from the leader or from the player. */
+static legacy_char hud_gaps[NET_STUNTS_MAX_CARS][HUD_TIME_SIZE];
 static legacy_u32 notice_times[ONLINE_HUD_NOTICES];
 
 void online_hud_begin(const struct NET_STUNTS_RACE *race)
 {
 	hud_race = *race;
 	hud_updated_at = net_stunts_clock() - HUD_UPDATE_MS;
+	hud_gaps_at = net_stunts_clock() - HUD_GAP_MS;
+	SDL_zeroa(hud_gaps);
 	SDL_zero(online_hud);
 	/* What happened before belongs to another race. */
 	legacy_char old[NET_STUNTS_NOTICE_SIZE];
@@ -124,6 +135,61 @@ static legacy_u8 hud_lap_of(legacy_u8 slot)
 	return 1U;
 }
 
+/* The time between the player and the cars around it, or between the leader and
+ * the others for somebody who watches. */
+static void hud_update_gaps(const struct NET_STUNTS_STANDING *standings, legacy_u32 count)
+{
+	legacy_u32 now = net_stunts_clock();
+	if (now - hud_gaps_at < HUD_GAP_MS) {
+		return;
+	}
+	hud_gaps_at = now;
+	legacy_u32 reference = 0;
+	for (legacy_u32 index = 0; index < count; index++) {
+		if (!online_state.watching && standings[index].own) {
+			reference = index;
+		}
+	}
+	for (legacy_u32 index = 0; index < count; index++) {
+		legacy_char *text = hud_gaps[standings[index].slot];
+		legacy_u8 ahead = index < reference;
+		legacy_u32 gap;
+		text[0] = 0;
+		if (index != reference &&
+			net_stunts_gap(standings[ahead ? index : reference].slot,
+						   standings[ahead ? reference : index].slot, &gap)) {
+			legacy_u32 tenths = gap / HUD_GAP_TENTH_MS;
+			SDL_snprintf(text, HUD_TIME_SIZE, "%c%lu.%lu", ahead ? '-' : '+',
+						 (unsigned long)(tenths / HUD_TENTHS),
+						 (unsigned long)(tenths % HUD_TENTHS));
+		}
+	}
+}
+
+/* The nearest cars that still drive, before and after the player. */
+static void hud_show_neighbors(const struct NET_STUNTS_STANDING *standings, legacy_u32 count,
+							   legacy_u32 own)
+{
+	legacy_u32 ahead = own;
+	while (ahead > 0 && !standings[ahead - 1U].driving) {
+		ahead--;
+	}
+	legacy_u32 behind = own + 1U;
+	while (behind < count && !standings[behind].driving) {
+		behind++;
+	}
+	if (ahead > 0) {
+		const struct NET_STUNTS_STANDING *car = &standings[ahead - 1U];
+		hud_print(online_hud.right[HUD_AHEAD_LINE], "%lu %.*s %s", (unsigned long)ahead,
+				  HUD_NAME_LENGTH, car->name, hud_gaps[car->slot]);
+	}
+	if (behind < count) {
+		const struct NET_STUNTS_STANDING *car = &standings[behind];
+		hud_print(online_hud.right[HUD_BEHIND_LINE], "%lu %.*s %s", (unsigned long)(behind + 1U),
+				  HUD_NAME_LENGTH, car->name, hud_gaps[car->slot]);
+	}
+}
+
 /* All the cars, for somebody who has none. */
 static void hud_list_cars(const struct NET_STUNTS_STANDING *standings, legacy_u32 count)
 {
@@ -139,6 +205,8 @@ static void hud_list_cars(const struct NET_STUNTS_STANDING *standings, legacy_u3
 			hud_format_time(time, car->time);
 		} else if (!car->driving) {
 			SDL_strlcpy(time, "out", sizeof(time));
+		} else if (hud_gaps[car->slot][0] != 0) {
+			SDL_strlcpy(time, hud_gaps[car->slot], sizeof(time));
 		} else if (hud_race.game.laps > 1U && hud_has_laps()) {
 			SDL_snprintf(time, sizeof(time), "lap %u", hud_lap_of(car->slot));
 		} else {
@@ -158,7 +226,11 @@ static legacy_u32 hud_update_standings(void)
 	legacy_char time[HUD_TIME_SIZE];
 	legacy_u32 driving = 0;
 	online_hud.left[0][0] = 0;
+	online_hud.right[0][0] = 0;
 	online_hud.right[1][0] = 0;
+	if (!timed) {
+		hud_update_gaps(standings, count);
+	}
 	for (legacy_u32 index = 0; index < count; index++) {
 		driving += standings[index].driving != 0;
 		/* Without a time there is no place yet. */
@@ -169,6 +241,8 @@ static legacy_u32 hud_update_standings(void)
 		if (timed) {
 			hud_format_time(time, standings[index].time);
 			hud_print(online_hud.right[1], "Best %s", time);
+		} else if (standings[index].driving && !online_state.watching) {
+			hud_show_neighbors(standings, count, index);
 		}
 	}
 	if (net_stunts_own_slot() >= NET_STUNTS_MAX_CARS) {
@@ -216,6 +290,7 @@ void online_hud_update(const struct ONLINE_HUD_PLAYER *player)
 	}
 	hud_updated_at = now;
 	hud_update_notices();
+	online_map_update();
 	hud_update_title(player);
 	legacy_u32 driving = hud_update_standings();
 
@@ -225,7 +300,6 @@ void online_hud_update(const struct ONLINE_HUD_PLAYER *player)
 	if (!online_state.watching && hud_race.game.laps > 1U && hud_has_laps()) {
 		hud_print(online_hud.left[1], "Lap %u/%u", player->lap, hud_race.game.laps);
 	}
-	online_hud.right[0][0] = 0;
 	legacy_s32 clock;
 	if (hud_race.game.mode == NET_STUNTS_TIME_TRIAL && net_stunts_race_clock(&clock) &&
 		clock >= 0) {

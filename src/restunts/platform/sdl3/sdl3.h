@@ -38,6 +38,8 @@ void sdl3_video_refresh(void);
 /* A zero duration closes the full-output planning overlay. */
 void sdl3_video_planning_progress(legacy_u32 elapsed_ms, legacy_u32 duration_ms);
 SDL_Window *sdl3_video_window(void);
+/* A color of the palette that the game uses now. */
+void sdl3_video_palette_color(legacy_u8 index, legacy_u8 *red, legacy_u8 *green, legacy_u8 *blue);
 /* Lend the whole window to another screen, in window pixels. Meanwhile the
  * game's own frames stay hidden. */
 SDL_Renderer *sdl3_video_begin_overlay(void);

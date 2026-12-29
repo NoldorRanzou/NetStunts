@@ -91,6 +91,17 @@ const struct CARSTATE *online_bots_player(void);
 /* In track units, along the axis where they are further apart. */
 legacy_s32 online_bots_distance(const struct CARSTATE *first, const struct CARSTATE *second);
 
+/* online_colors.c: the palette color of the paint of a car, from its model. */
+legacy_s8 far *online_colors_load(const legacy_s8 *id);
+legacy_u16 online_colors_count(legacy_s8 far *model);
+legacy_u8 online_colors_paint(legacy_s8 far *model, legacy_u16 paint);
+/* Tell the room about all the paints of an installed car. */
+void online_colors_add(const legacy_s8 *id);
+
+/* online_map.c: the track from above, and where the cars are. */
+void online_map_begin(void);
+void online_map_update(void);
+
 /* The buttons of a controller for those who watch. For the event hook. */
 legacy_u8 online_race_event(const SDL_Event *event);
 

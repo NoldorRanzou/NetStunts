@@ -195,7 +195,7 @@ bool draw_join(legacy_f32 scale)
 bool draw_options(legacy_f32)
 {
 	ImGui::Checkbox("Show the names of the others in the race (key N)", &screen_settings().names);
-	ImGui::Checkbox("Show the map in the race (key M)", &screen_settings().map);
+	ImGui::Checkbox("Show the map in the race (key G)", &screen_settings().map);
 	ImGui::Checkbox("Keep my races, to watch them again", &screen_settings().record);
 	ImGui::Checkbox("Open the port of my rooms in the router (UPnP)",
 					&screen_settings().open_port);

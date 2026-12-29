@@ -25,13 +25,13 @@ const ImGuiChildFlags PANEL_FLAGS =
 /* Sizes are for the window height of the design. */
 const legacy_f32 VOTE_HEIGHT = 48.0F;
 const legacy_f32 MODE_HEIGHT = 34.0F;
-const legacy_f32 PLAYERS_WIDTH = 0.62F;
+const legacy_f32 PLAYERS_WIDTH = 0.66F;
 const legacy_f32 CHAT_LINES = 4.0F;
-const legacy_f32 COLUMN_NAME = 2.8F;
-const legacy_f32 COLUMN_CAR = 3.6F;
-const legacy_f32 COLUMN_STATE = 2.8F;
-const legacy_f32 COLUMN_PING = 1.2F;
-const legacy_f32 COLUMN_POINTS = 0.8F;
+const legacy_f32 COLUMN_NAME = 1.9F;
+const legacy_f32 COLUMN_CAR = 2.0F;
+const legacy_f32 COLUMN_STATE = 1.5F;
+const legacy_f32 COLUMN_PING = 1.15F;
+const legacy_f32 COLUMN_POINTS = 0.7F;
 const legacy_f32 POPUP_BUTTONS_WIDTH = 260.0F;
 /* The light of the draw stops on the winner this long before loading. */
 const Uint64 ROULETTE_MS = 4000U;
@@ -311,7 +311,9 @@ void draw_players(NetClient *room_client, legacy_f32 scale)
 	}
 	ImGui::EndTable();
 	if (hosting) {
+		ImGui::PushTextWrapPos(0.0F);
 		ImGui::TextColored(SCREEN_DIM, "%s", HOST_HELP);
+		ImGui::PopTextWrapPos();
 	}
 	if (open_menu) {
 		ImGui::OpenPopup(PLAYER_POPUP);
