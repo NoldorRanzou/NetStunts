@@ -1,7 +1,53 @@
 # NetStunts
 
-Chocolate Stunts with online races for up to 8 players. See
-[Online mode](docs/online.md).
+![Icon of NetStunts.](assets/icon/netstunts.png)
+
+Stunts (1990) with online races for up to 8 players, by Noldor Ranzou. It is based on
+[Chocolate Stunts](https://github.com/CommonLoon102/restunts-bb11), by CommonLoon102 and
+others, which comes from [Restunts](https://wiki.stunts.hu/wiki/Restunts).
+
+![A race of a room, with bots.](docs/online-race.png)
+
+- **Classic race, time trial, laps and cup**, with or without collisions.
+- Up to 8 cars, with players and bots of three levels.
+- Rooms with votes, chat, spectators, a password and a public list.
+- The host sends the added tracks and cars that somebody lacks.
+- Races in files to watch again, controllers and a small map.
+- Dedicated servers, and automatic updates in Windows.
+
+## Download
+
+They are in [Releases](https://github.com/NoldorRanzou/NetStunts/releases/latest). Nothing
+has to be installed.
+
+| | Game | Only the dedicated server |
+| --- | --- | --- |
+| Windows 10 and 11, 64-bit | `NetStunts-<version>-win64.zip` | `NetStunts-Server-<version>-win64.zip` |
+| Linux, x86_64 (glibc 2.31 or later) | `NetStunts-<version>-linux-x86_64.tar.gz` | `NetStunts-Server-<version>-linux-x86_64.tar.gz` |
+
+**The files of the original game are not included.** Both need those of your own copy of
+Stunts 1.1 (Broderbund, February 12, 1991):
+
+1. Extract the package.
+2. Copy the files of your Stunts to its folder `stunts`.
+3. Open `NetStunts` and choose the sign **Online**.
+
+More about it:
+
+- [The online mode: rooms, keys, options and the dedicated server](docs/online.md)
+- [The definition for NukemNet](nukemnet/netstunts.js)
+
+## Build it
+
+- Windows, in the UCRT64 terminal of MSYS2: `bash tools/make_release.sh`
+- Linux: `bash tools/make_release_linux.sh`. [The workflow](.github/workflows/linux.yml) has
+  the list of what it needs.
+
+The online code is in `src/net`, and `src/restunts/platform/sdl3/online*.c` joins it to the
+game. [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) has the licenses of the libraries.
+
+The rest of this file comes from Chocolate Stunts. Its downloads are those of that project,
+without the online mode.
 
 ## Chocolate Stunts
 

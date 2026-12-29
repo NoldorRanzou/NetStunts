@@ -241,8 +241,8 @@ arrival in the room. There is no truck, and the track file does not change.
 Then the room votes again. Keys 1 to 4 vote and C opens the car menu. Somebody
 who enters during a race watches it and drives the next one. Races of a room have no
 rewind or ghost, and use the driving rules and frame rate of the
-host. The host proposes its own tracks, except those that cannot be driven and
-`DEFAULT.TRK`, and avoids the last three.
+host. The host proposes its own tracks, except those that cannot be driven, and
+avoids the last three.
 
 ## Files
 

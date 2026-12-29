@@ -3,6 +3,7 @@
 #include "video_mode.h"
 #include "touch.h"
 #include "soft_keyboard.h"
+#include "../../c/asset_path.h"
 #include "../../c/platform.h"
 #include "../../c/fatal.h"
 #include "../../c/hires/hires.h"
@@ -16,6 +17,8 @@
 #include <emscripten.h>
 #endif
 
+#define WINDOW_ICON_FILE "icon/netstunts.png"
+#define WINDOW_ICON_PATH_SIZE 1024U
 #define SCREEN_BYTES (SDL3_SCREEN_WIDTH * SDL3_SCREEN_HEIGHT)
 #define VGA_MEMORY_SEGMENT 0xA000U
 #define PRESENT_INTERVAL_MS 10U
@@ -974,6 +977,24 @@ void sdl3_video_shutdown(void)
 	window = NULL;
 }
 
+#if defined(RESTUNTS_ONLINE) && !defined(_WIN32)
+/* Windows takes the icon from the program itself. */
+static void set_window_icon(void)
+{
+	const legacy_char *base = asset_path_base();
+	legacy_char path[WINDOW_ICON_PATH_SIZE];
+	if (base == NULL ||
+		SDL_snprintf(path, sizeof(path), "%s%s", base, WINDOW_ICON_FILE) >= (int)sizeof(path)) {
+		return;
+	}
+	SDL_Surface *icon = SDL_LoadPNG(path);
+	if (icon != NULL) {
+		SDL_SetWindowIcon(window, icon);
+		SDL_DestroySurface(icon);
+	}
+}
+#endif
+
 void dos_video_set_mode_13h(void)
 {
 	if (sdl3_batch_mode) {
@@ -1017,6 +1038,9 @@ void dos_video_set_mode_13h(void)
 	if (window == NULL) {
 		video_fail("Create game window");
 	}
+#if defined(RESTUNTS_ONLINE) && !defined(_WIN32)
+	set_window_icon();
+#endif
 	hires_forget(dos_memory_make_pointer(VGA_MEMORY_SEGMENT, 0));
 	memset(dos_memory_make_pointer(VGA_MEMORY_SEGMENT, 0), 0, SCREEN_BYTES);
 #ifdef __DJGPP__

@@ -24,6 +24,23 @@ set(NETSTUNTS_REPOSITORY "" CACHE STRING "Owner and name of the repository with 
 set(NETSTUNTS_UPDATE_TEST "" CACHE STRING "Address that replaces GitHub in a test of the updates")
 mark_as_advanced(NETSTUNTS_UPDATE_TEST)
 
+# Windows takes the icon from the program, also for its window. Other systems
+# load the picture. tools/make_icon.ps1 draws both.
+set(NETSTUNTS_ICON "${CMAKE_SOURCE_DIR}/assets/icon/netstunts.ico")
+if(WIN32)
+    enable_language(RC)
+    string(REPLACE "." "," NETSTUNTS_NUMBERS "${NETSTUNTS_VERSION}.0.0")
+endif()
+function(netstunts_describe target program_description)
+    if(WIN32)
+        set(resource "${CMAKE_BINARY_DIR}/generated/${target}.rc")
+        configure_file("${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3/netstunts.rc.in"
+            "${resource}" @ONLY)
+        set_property(SOURCE "${resource}" APPEND PROPERTY OBJECT_DEPENDS "${NETSTUNTS_ICON}")
+        target_sources(${target} PRIVATE "${resource}")
+    endif()
+endfunction()
+
 set(net_directory "${CMAKE_SOURCE_DIR}/src/net")
 add_library(restunts_net STATIC ${net_directory}/NetStunts.cpp ${net_directory}/net_options.cpp
     ${net_directory}/net_announcer.cpp ${net_directory}/net_bans.cpp
@@ -64,6 +81,7 @@ set_target_properties(restunts_master PROPERTIES CXX_STANDARD 11 CXX_STANDARD_RE
 if(MINGW)
     target_link_options(restunts_master PRIVATE -static)
 endif()
+netstunts_describe(restunts_master "NetStunts, list of rooms")
 
 # The screen of the room is separate, so the network can be tested without SDL.
 set(imgui_directory "${CMAKE_SOURCE_DIR}/third_party/imgui")
@@ -108,6 +126,12 @@ add_executable(restunts_server ${restunts_sources})
 target_compile_definitions(restunts_server PRIVATE ${restunts_definitions} RESTUNTS_SERVER)
 target_link_libraries(restunts_server PRIVATE restunts_game restunts_lobby)
 set_target_properties(restunts_server PROPERTIES OUTPUT_NAME NetStunts-Server)
+netstunts_describe(restunts "NetStunts")
+netstunts_describe(restunts_server "NetStunts, dedicated server")
+if(NOT WIN32)
+    install(FILES "${CMAKE_SOURCE_DIR}/assets/icon/netstunts.png"
+        DESTINATION bin/icon COMPONENT Runtime)
+endif()
 install(TARGETS restunts_server restunts_master RUNTIME DESTINATION bin COMPONENT Runtime)
 
 target_sources(restunts_game PRIVATE ${CMAKE_SOURCE_DIR}/src/restunts/c/online_state.c

@@ -24,6 +24,7 @@ server=$(echo "$work"/server/*)
 check "the packages have the programs" '[ -x "$game/NetStunts" ] &&
 	[ -x "$server/NetStunts-Server" ] && [ -x "$server/NetStunts-Master" ] &&
 	[ ! -e "$server/NetStunts" ]'
+check "the picture of the window" '[ -s "$game/icon/netstunts.png" ]'
 check "no library is missing" '! ldd "$game"/NetStunts* "$server"/NetStunts* | grep "not found"'
 check "no files of the original Stunts" \
 	'[ -z "$(find "$work" -iname "*.trk" -o -iname "*.pre" -o -iname "*.p3s")" ]'
