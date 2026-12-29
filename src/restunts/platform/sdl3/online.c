@@ -138,13 +138,6 @@ static legacy_u8 online_load_track(const legacy_char *name, const legacy_s8 *pat
 	return track_setup() == 0;
 }
 
-/* Every copy of the game has this track, which also starts as an empty field
- * for the editor, so it is not worth a race. */
-static legacy_u8 online_is_default_track(const legacy_char *name)
-{
-	return SDL_strcasecmp(name, "default.trk") == 0;
-}
-
 static void online_offer_tracks(void)
 {
 	static const legacy_char *const patterns[] = {"*.trk", "*.cstrk"};
@@ -153,7 +146,7 @@ static void online_offer_tracks(void)
 		while (path != NULL) {
 			const legacy_char *name = online_file_name(path);
 			legacy_u32 size;
-			legacy_u8 *bytes = online_is_default_track(name) ? NULL : online_read_file(path, &size);
+			legacy_u8 *bytes = online_read_file(path, &size);
 			if (bytes != NULL && online_load_track(name, path)) {
 				net_stunts_add_track(name, (const legacy_char *)path, bytes, size);
 			}
