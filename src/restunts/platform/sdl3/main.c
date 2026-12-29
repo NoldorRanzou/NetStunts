@@ -78,9 +78,26 @@ legacy_int sdl3_enter_data_directory(const legacy_char *directory)
 #endif
 }
 
+#ifdef _WIN32
+/* The game has no console of its own. Opened from one, it still writes there,
+ * unless its output already goes to a file or to another program. */
+static void use_parent_console(void)
+{
+	HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+	if ((output == NULL || output == INVALID_HANDLE_VALUE) &&
+		AttachConsole(ATTACH_PARENT_PROCESS)) {
+		freopen("CONOUT$", "w", stdout);
+		freopen("CONOUT$", "w", stderr);
+	}
+}
+#endif
+
 /* Match the argument and result types required by the C runtime. */
 legacy_int main(legacy_int argc, legacy_char **argv)
 {
+#ifdef _WIN32
+	use_parent_console();
+#endif
 #ifdef RESTUNTS_SERVER
 	legacy_int server_result;
 	if (net_stunts_supervise(&server_result)) {

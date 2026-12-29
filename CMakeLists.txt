@@ -550,6 +550,8 @@ else()
     target_compile_definitions(restunts PRIVATE RESTUNTS_FULL)
 endif()
 target_link_libraries(restunts PRIVATE restunts_game)
+# Without this, Windows opens a console next to the window of the game.
+set_target_properties(restunts PROPERTIES WIN32_EXECUTABLE ON)
 if(CMAKE_SYSTEM_NAME MATCHES "^(Windows|Linux|Darwin)$")
     target_sources(restunts PRIVATE ${platform}/recomplauncher.c)
     target_compile_definitions(restunts PRIVATE RESTUNTS_RECOMPLAUNCHER)
