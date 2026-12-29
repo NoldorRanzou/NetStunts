@@ -16,6 +16,8 @@ struct NetClient {
 	std::map<std::string, std::string> car_names;
 	/* The last things that happened, newest at the end. */
 	std::deque<std::string> messages;
+	/* Those that the screen of the race has not shown yet. */
+	std::deque<std::string> notices;
 
 	explicit NetClient(const std::string &download_directory) : session(download_directory)
 	{
@@ -24,7 +26,7 @@ struct NetClient {
 
 /* NULL while the game is offline. */
 NetClient *net_client();
-/* Create or join a room. On failure, error explains why. */
-bool net_client_open(const NetOptions &options, std::string *error);
+/* Create or join a room. The game is that of an own room. On failure, error explains why. */
+bool net_client_open(const NetOptions &options, const NET_STUNTS_GAME &game, std::string *error);
 
 #endif

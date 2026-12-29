@@ -13,6 +13,9 @@
 #include "../car/car_audio.h"
 #include "../car/car_resources.h"
 #include "../state_internal.h"
+#ifdef RESTUNTS_ONLINE
+#include "../online_state.h"
+#endif
 #ifdef RESTUNTS_SDL3
 #include "../extended/extended_replay_runtime.h"
 #include "../../platform/sdl3/touch_game.h"
@@ -215,6 +218,12 @@ static legacy_s16 replay_read_joystick_input(void)
 
 static legacy_s16 replay_read_live_input(void)
 {
+#ifdef RESTUNTS_ONLINE
+	if (online_state.racing != 0 && online_state.held != 0) {
+		input_steering_history_valid[(legacy_u16)elapsed_time2 & INPUT_STEERING_HISTORY_MASK] = 0;
+		return INPUT_NONE;
+	}
+#endif
 	if (passed_security == 0 && race_start_sequence_state == RACE_START_SEQUENCE_INACTIVE &&
 		(legacy_u16)state.game_frame >
 			LEGACY_U16_WRAP_MUL(framespersec, REPLAY_SECURITY_GRACE_SECONDS)) {

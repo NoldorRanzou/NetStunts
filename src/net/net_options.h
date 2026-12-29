@@ -21,10 +21,10 @@ struct NetOptions {
 	std::string address;
 	std::string name;
 	std::string room;
-	/* Fill the free places of an own room with invented players. */
-	bool test_drivers;
+	/* A room that other computers cannot see, to play alone. */
+	bool local;
 
-	NetOptions() : mode(NET_MODE_OFFLINE), port(0), test_drivers(false)
+	NetOptions() : mode(NET_MODE_OFFLINE), port(0), local(false)
 	{
 	}
 };

@@ -13,6 +13,9 @@
 #ifdef RESTUNTS_MULTI_REPLAY
 #include "../frame/frame_render_private.h"
 #endif
+#ifdef RESTUNTS_ONLINE
+#include "../online_state.h"
+#endif
 #include "../replay/replay.h"
 #include "../replay/replay_viewer.h"
 #include "../race/race_resources.h"
@@ -61,6 +64,10 @@ static legacy_u32 race_hires_presentation_fraction(legacy_u64 now)
 void race_hires_presentation_sync(legacy_s16 rewinding)
 {
 	sdl3_video_update_widescreen();
+	legacy_s16 online_view = 0;
+#ifdef RESTUNTS_ONLINE
+	online_view = online_state.view;
+#endif
 	legacy_s16 view[RACE_PRESENTATION_VIEW_COUNT] = {hires_active,
 													 cameramode,
 													 followOpponentFlag,
@@ -73,7 +80,8 @@ void race_hires_presentation_sync(legacy_s16 rewinding)
 													 custom_camera.distance,
 													 custom_camera.elevation_angle,
 													 custom_camera.azimuth_angle,
-													 camera_track_height_offset};
+													 camera_track_height_offset,
+													 online_view};
 	legacy_u8 changed = 0;
 	for (legacy_u16 index = 0; index < sizeof(view) / sizeof(view[0]); index++) {
 		if (race_hires_presentation.view[index] != view[index]) {
@@ -147,6 +155,11 @@ void race_hires_draw_visual(void)
 		is_in_replay == 0) {
 		legacy_u32 lag = race_hires_presentation.sample_span * (FRAME_INTERPOLATION_ONE - fraction);
 		frame_multi_replay_begin_interpolation(lag);
+	}
+#endif
+#ifdef RESTUNTS_ONLINE
+	if (online_state.racing != 0 && race_hires_presentation.history_valid != 0) {
+		frame_online_begin_interpolation(fraction);
 	}
 #endif
 	race_select_render_target();

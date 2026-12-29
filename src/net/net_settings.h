@@ -2,6 +2,7 @@
 #define STUNTS_NET_SETTINGS_H
 
 #include "../restunts/c/legacy.h"
+#include "net_game.h"
 #include <stddef.h>
 #include <string>
 
@@ -16,11 +17,9 @@ struct NetSettings {
 	std::string room;
 	std::string port;
 	std::string address;
-	bool test_drivers;
+	NET_STUNTS_GAME game;
 
-	NetSettings() : test_drivers(false)
-	{
-	}
+	NetSettings();
 };
 
 /* A text file inside the directory of the game data. A missing or damaged file

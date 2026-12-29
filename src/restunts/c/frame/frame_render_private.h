@@ -63,6 +63,12 @@ void frame_multi_replay_add_shadows(const struct FRAME_CAMERA *camera);
 void frame_draw_explosion(struct RECTANGLE *bounds, struct RECTANGLE *cliprect,
 						  legacy_s16 explosion_index);
 #ifdef RESTUNTS_ONLINE
+/* Draw the cars of the other players between their last two positions, until
+ * frame_multi_replay_end_interpolation. */
+void frame_online_begin_interpolation(legacy_u32 fraction);
+/* The car of another player as it is being drawn. */
+const struct MULTI_REPLAY_CAR *frame_online_car(size_t index);
+void frame_online_draw_status(void);
 void frame_online_draw_names(const struct FRAME_CAMERA *camera, const struct RECTANGLE *cliprect);
 #endif
 #endif

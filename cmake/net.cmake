@@ -19,7 +19,8 @@ endif()
 
 set(net_directory "${CMAKE_SOURCE_DIR}/src/net")
 add_library(restunts_net STATIC ${net_directory}/NetStunts.cpp ${net_directory}/net_options.cpp
-    ${net_directory}/net_files.cpp ${net_directory}/net_protocol.cpp
+    ${net_directory}/net_files.cpp ${net_directory}/net_motion.cpp
+    ${net_directory}/net_protocol.cpp
     ${net_directory}/net_room.cpp ${net_directory}/net_session.cpp
     ${net_directory}/net_settings.cpp ${net_directory}/net_transfer.cpp)
 target_link_libraries(restunts_net PUBLIC restunts_enet)
@@ -44,12 +45,21 @@ target_compile_options(restunts_lobby PRIVATE -fsigned-char -Wall -Wextra)
 set_target_properties(restunts_imgui restunts_lobby PROPERTIES
     CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)
 
-target_sources(restunts PRIVATE ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3/online.c)
+if(WIN32)
+    set_target_properties(restunts PROPERTIES OUTPUT_NAME NetStunts)
+endif()
+target_sources(restunts PRIVATE ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3/online.c
+    ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3/online_race.c
+    ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3/online_bots.c
+    ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3/online_rivals.c
+    ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3/online_route.c
+    ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3/online_hud.c)
 target_link_libraries(restunts PRIVATE restunts_lobby)
 # The dump tools share main.c and the game library, but never go online.
 target_compile_definitions(restunts PRIVATE RESTUNTS_ONLINE)
 target_sources(restunts_game PRIVATE ${CMAKE_SOURCE_DIR}/src/restunts/c/online_state.c
     ${CMAKE_SOURCE_DIR}/src/restunts/c/frame/frame_online_names.c
+    ${CMAKE_SOURCE_DIR}/src/restunts/c/frame/frame_online_status.c
     ${CMAKE_SOURCE_DIR}/src/restunts/c/menu/menu_online_sign.c)
 target_compile_definitions(restunts_game PRIVATE RESTUNTS_ONLINE)
 install(FILES ${enet_directory}/LICENSE

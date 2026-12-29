@@ -36,6 +36,7 @@ GENERATED_PACKAGE_FILES = {README, RECOMPLAUNCHER}
 DOS_EXECUTABLES = ("restunts", "restunto", "repldump", "repldumo", "pixldump", "pixldumo")
 DOS32_EXECUTABLES = ("restunts", "repldump", "pixldump")
 NATIVE_EXECUTABLES = (*DOS32_EXECUTABLES, "genghost", "restunts-launcher", "genghost-gui")
+WINDOWS_EXECUTABLES = ("NetStunts", *NATIVE_EXECUTABLES[1:])
 MACOS_LAUNCHER = "Restunts.app/Contents/MacOS/restunts-launcher"
 MACOS_GENGHOST_GUI = "Genghost.app/Contents/MacOS/genghost-gui"
 WINDOWS_AUDITED_EXECUTABLES = ("restunts-launcher", "genghost-gui")
@@ -718,7 +719,7 @@ def required_files(target):
     elif target == "dos32":
         names = DOS32_EXECUTABLES
     else:
-        names = NATIVE_EXECUTABLES
+        names = WINDOWS_EXECUTABLES if target.startswith("windows") else NATIVE_EXECUTABLES
     extension = ".exe" if target.startswith(("dos", "windows")) else ""
     prefix = "" if target == "dos16" else "bin/"
     required |= {f"{prefix}{name}{extension}" for name in names}
@@ -935,7 +936,10 @@ def readme(target, commit):
                   "Run restunts.exe in DOS or DOSBox with core=dynamic and cycles=max.",
                   "The other executables are original/rebuilt game and regression tools."]
     else:
-        executable = "restunts.exe" if target.startswith(("windows", "dos")) else "restunts"
+        if target.startswith("windows"):
+            executable = "NetStunts.exe"
+        else:
+            executable = "restunts.exe" if target.startswith("dos") else "restunts"
         lines += [f"Run bin/{executable} --data-dir PATH_TO_YOUR_STUNTS_FOLDER.",
                   "Enhanced skyboxes, opponent portraits, and menu backgrounds are included",
                   "beside the game. Custom cars in bin/cars are loaded automatically.",

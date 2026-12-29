@@ -1,5 +1,8 @@
 #if defined(RESTUNTS_SDL3)
 #include "../frame/frame_render_private.h"
+#ifdef RESTUNTS_ONLINE
+#include "../online_state.h"
+#endif
 
 void frame_hires_begin(void)
 {
@@ -26,6 +29,11 @@ void frame_hires_prepare_ground(const struct FRAME_CAMERA *camera)
 			frame_multi_replay_add_shadows(camera);
 		}
 		if (multi_replay_is_active()) {
+			return;
+		}
+#endif
+#ifdef RESTUNTS_ONLINE
+		if (online_state.racing != 0 && online_state.watching != 0) {
 			return;
 		}
 #endif

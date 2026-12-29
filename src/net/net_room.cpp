@@ -5,23 +5,34 @@ namespace
 {
 
 const legacy_u32 MS_PER_SECOND = 1000U;
+const legacy_u32 MS_PER_MINUTE = 60000U;
 const legacy_u16 POINTS[NET_MAX_PLAYERS] = {10, 8, 6, 5, 4, 3, 2, 1};
 const size_t RECENT_TRACKS = 3U;
-const legacy_char *const TEST_DRIVER_NAMES[NET_MAX_PLAYERS] = {
-	"Test 1", "Test 2", "Test 3", "Test 4", "Test 5", "Test 6", "Test 7", "Test 8"};
+/* The first place always belongs to the host. */
+const legacy_char *const BOT_NAMES[NET_MAX_PLAYERS] = {
+	"",		   "Bot Bernie", "Bot Otto", "Bot Joe",
+	"Bot Cherry", "Bot Helen",	"Bot Skid", "Bot Rusty"};
 /* All of them come with every copy of Stunts, and have at least four colors. */
-const legacy_char *const TEST_DRIVER_CARS[NET_MAX_PLAYERS] = {"COUN", "PMIN", "FGTO", "LM02",
-															  "JAGU", "VETT", "AUDI", "ANSX"};
-const legacy_u8 TEST_DRIVER_COLORS = 4U;
+const legacy_char *const BOT_CARS[NET_MAX_PLAYERS] = {"COUN", "PMIN", "FGTO", "LM02",
+													  "JAGU", "VETT", "AUDI", "ANSX"};
+const legacy_u8 BOT_COLORS = 4U;
 
 bool ranks_before(const NetPlayer &left, const NetPlayer &right)
 {
-	bool left_finished = left.outcome == NET_OUTCOME_FINISHED;
-	bool right_finished = right.outcome == NET_OUTCOME_FINISHED;
-	if (left_finished != right_finished) {
-		return left_finished;
+	if (left.time != 0 || right.time != 0) {
+		return left.time != 0 && (right.time == 0 || left.time < right.time);
 	}
-	return left_finished && left.time < right.time;
+	bool left_out = left.outcome == NET_OUTCOME_OUT;
+	bool right_out = right.outcome == NET_OUTCOME_OUT;
+	if (left_out != right_out) {
+		return right_out;
+	}
+	return left.progress > right.progress;
+}
+
+bool has_more_points(const NetPlayer &left, const NetPlayer &right)
+{
+	return left.points > right.points;
 }
 
 std::string track_title(const NetFileKey &track)
@@ -43,8 +54,15 @@ std::vector<NetPlayer> net_ranking(const NetRoom &room)
 	return result;
 }
 
+std::vector<NetPlayer> net_points_ranking(const NetRoom &room)
+{
+	std::vector<NetPlayer> result = room.players;
+	std::stable_sort(result.begin(), result.end(), has_more_points);
+	return result;
+}
+
 NetRoomHost::NetRoomHost(legacy_u32 seed, const NetRoomTimes &phase_times)
-	: times(phase_times), test_drivers(false), is_test_driver(), random(seed), last_update(0),
+	: times(phase_times), random(seed), last_update(0),
 	  phase_started(0), phase_length(0), changed(true)
 {
 }
@@ -60,6 +78,24 @@ void NetRoomHost::set_race_settings(legacy_u16 rules, legacy_u8 frame_rate)
 	current_race.frame_rate = frame_rate;
 }
 
+void NetRoomHost::set_game(const NET_STUNTS_GAME &game)
+{
+	if (game.mode != current.game.mode) {
+		clear_points();
+	}
+	current.game = game;
+	changed = true;
+}
+
+void NetRoomHost::clear_points()
+{
+	current.cup_race = 0;
+	for (size_t index = 0; index < current.players.size(); ++index) {
+		current.players[index].points = 0;
+	}
+	changed = true;
+}
+
 bool NetRoomHost::take_change()
 {
 	bool result = changed;
@@ -73,9 +109,9 @@ legacy_u8 NetRoomHost::join(const std::string &name)
 	while (slot < NET_MAX_PLAYERS && current.player(slot) != NULL) {
 		++slot;
 	}
-	/* The last invented player gives its place to a real one. */
+	/* The last bot gives its place to a player. */
 	for (legacy_u8 last = NET_MAX_PLAYERS; slot == NET_MAX_PLAYERS && last > 0; --last) {
-		if (is_test_driver[last - 1U]) {
+		if (is_bot(static_cast<legacy_u8>(last - 1U))) {
 			slot = static_cast<legacy_u8>(last - 1U);
 			leave(slot);
 			break;
@@ -87,16 +123,21 @@ legacy_u8 NetRoomHost::join(const std::string &name)
 	NetPlayer player;
 	player.slot = slot;
 	player.name = name;
+	insert(player);
+	return slot;
+}
+
+void NetRoomHost::insert(const NetPlayer &player)
+{
 	size_t position = 0;
-	while (position < current.players.size() && current.players[position].slot < slot) {
+	while (position < current.players.size() && current.players[position].slot < player.slot) {
 		++position;
 	}
 	current.players.insert(current.players.begin() +
 							   static_cast<std::vector<NetPlayer>::difference_type>(position),
 						   player);
-	car_files[slot].clear();
+	car_files[player.slot].clear();
 	changed = true;
-	return slot;
 }
 
 void NetRoomHost::leave(legacy_u8 slot)
@@ -106,44 +147,57 @@ void NetRoomHost::leave(legacy_u8 slot)
 			current.players.erase(current.players.begin() +
 								  static_cast<std::vector<NetPlayer>::difference_type>(index));
 			car_files[slot].clear();
-			is_test_driver[slot] = false;
 			changed = true;
 			return;
 		}
 	}
 }
 
-void NetRoomHost::use_test_drivers(bool use)
+/* Each player after the host replaces one bot. Bots take the last places, so
+ * those who arrive get the first ones. */
+void NetRoomHost::change_bots()
 {
-	test_drivers = use;
-	/* The host starts last, with all the other cars in view. */
-	current_race.first_slot = use ? 1U : 0U;
-}
-
-void NetRoomHost::fill_with_test_drivers()
-{
-	while (test_drivers && current.players.size() < NET_MAX_PLAYERS) {
-		legacy_u8 slot = join("Test");
-		NetPlayer *player = current.player(slot);
-		player->name = TEST_DRIVER_NAMES[slot];
-		player->car.id = TEST_DRIVER_CARS[slot];
-		player->car.material = slot % TEST_DRIVER_COLORS;
-		is_test_driver[slot] = true;
+	size_t people = 0;
+	for (size_t index = 0; index < current.players.size(); ++index) {
+		people += current.players[index].bot ? 0U : 1U;
+	}
+	size_t bots_and_host = current.game.bots + 1U;
+	size_t wanted = bots_and_host > people ? bots_and_host - people : 0;
+	size_t count = current.players.size() - people;
+	for (legacy_u8 slot = 1; slot < NET_MAX_PLAYERS && count > wanted; ++slot) {
+		if (is_bot(slot)) {
+			leave(slot);
+			--count;
+		}
+	}
+	for (legacy_u8 slot = NET_MAX_PLAYERS - 1U; slot > 0 && count < wanted; --slot) {
+		if (current.player(slot) != NULL) {
+			continue;
+		}
+		NetPlayer bot;
+		bot.bot = true;
+		bot.slot = slot;
+		bot.name = BOT_NAMES[slot];
+		bot.car.id = BOT_CARS[slot];
+		bot.car.material = slot % BOT_COLORS;
+		bot.car.transmission = 1U;
+		insert(bot);
+		++count;
 	}
 }
 
-void NetRoomHost::drive_test_drivers()
+void NetRoomHost::update_bots()
 {
-	for (legacy_u8 slot = 0; slot < NET_MAX_PLAYERS; ++slot) {
-		if (is_test_driver[slot]) {
-			NetPlayer *player = current.player(slot);
-			if (current.phase == NET_PHASE_VOTING && player->vote == NET_VOTE_NONE) {
-				player->vote = NET_VOTE_RANDOM;
-				changed = true;
-			}
-			ready(slot, current.race_id);
-			finish(slot, current.race_id, NET_OUTCOME_OUT, 0);
+	for (size_t index = 0; index < current.players.size(); ++index) {
+		NetPlayer &player = current.players[index];
+		if (!player.bot) {
+			continue;
 		}
+		if (current.phase == NET_PHASE_VOTING && player.vote == NET_VOTE_NONE) {
+			player.vote = NET_VOTE_RANDOM;
+			changed = true;
+		}
+		ready(player.slot, current.race_id);
 	}
 }
 
@@ -155,7 +209,8 @@ void NetRoomHost::choose(legacy_u8 slot, const NetCarChoice &car,
 		return;
 	}
 	/* The car is fixed while its race is being prepared and driven. */
-	bool in_race = player->racing && current.phase != NET_PHASE_RESULTS;
+	bool in_race = player->racing && current.phase != NET_PHASE_RESULTS &&
+				   current.phase != NET_PHASE_PODIUM;
 	bool files_match = true;
 	for (size_t index = 0; index < files.size(); ++index) {
 		files_match = files_match && net_file_car_id(files[index]) == car.id;
@@ -175,7 +230,8 @@ void NetRoomHost::choose(legacy_u8 slot, const NetCarChoice &car,
 void NetRoomHost::ready(legacy_u8 slot, legacy_u16 race_id)
 {
 	NetPlayer *player = current.player(slot);
-	if (player != NULL && player->racing && !player->ready && current.phase == NET_PHASE_LOADING &&
+	if (player != NULL && player->racing && !player->ready &&
+		(current.phase == NET_PHASE_LOADING || current.phase == NET_PHASE_GRID) &&
 		race_id == current.race_id) {
 		player->ready = true;
 		changed = true;
@@ -190,12 +246,55 @@ void NetRoomHost::finish(legacy_u8 slot, legacy_u16 race_id, legacy_u8 outcome, 
 		outcome == NET_OUTCOME_NONE) {
 		return;
 	}
-	player->outcome = outcome;
-	player->time = outcome == NET_OUTCOME_FINISHED ? time : 0;
-	if (outcome == NET_OUTCOME_FINISHED) {
+	bool finished = outcome == NET_OUTCOME_FINISHED && time != 0;
+	if (current_race.game.mode == NET_STUNTS_TIME_TRIAL) {
+		if (finished && (player->time == 0 || time < player->time)) {
+			player->time = time;
+			changed = true;
+		}
+		if (outcome == NET_OUTCOME_OUT) {
+			player->outcome = outcome;
+			changed = true;
+		}
+		return;
+	}
+	player->outcome = finished ? NET_OUTCOME_FINISHED : NET_OUTCOME_OUT;
+	player->time = finished ? time : 0;
+	if (finished) {
 		shorten(times.finish);
 	}
 	changed = true;
+}
+
+void NetRoomHost::advance(legacy_u8 slot, legacy_u32 progress)
+{
+	NetPlayer *player = current.player(slot);
+	if (player != NULL && player->racing) {
+		player->progress = progress;
+	}
+}
+
+/* A time includes penalties, so somebody who took a short cut only counts when
+ * the clock of the race reaches that time. */
+size_t NetRoomHost::count_winners() const
+{
+	legacy_u32 rate = current_race.frame_rate != 0 ? current_race.frame_rate : 1U;
+	size_t count = 0;
+	for (size_t index = 0; index < current.players.size(); ++index) {
+		const NetPlayer &player = current.players[index];
+		if (player.racing && player.outcome == NET_OUTCOME_FINISHED &&
+			player.time * MS_PER_SECOND / rate + times.countdown <= elapsed()) {
+			++count;
+		}
+	}
+	return count;
+}
+
+bool NetRoomHost::race_decided() const
+{
+	legacy_u8 mode = current_race.game.mode;
+	return count_racers(true) == 0 || ((mode == NET_STUNTS_CLASSIC || mode == NET_STUNTS_LAPS) &&
+									   count_winners() >= NET_STUNTS_WINNERS);
 }
 
 void NetRoomHost::update(legacy_u32 now, NetFileStore *store)
@@ -203,9 +302,9 @@ void NetRoomHost::update(legacy_u32 now, NetFileStore *store)
 	last_update = now;
 	/* Their places change only between races. */
 	if (current.phase == NET_PHASE_WAITING || current.phase == NET_PHASE_VOTING) {
-		fill_with_test_drivers();
+		change_bots();
 	}
-	drive_test_drivers();
+	update_bots();
 	bool expired = phase_length != 0 && elapsed() >= phase_length;
 	bool enough = current.players.size() >= NET_MIN_RACE_PLAYERS;
 	switch (current.phase) {
@@ -242,26 +341,32 @@ void NetRoomHost::update(legacy_u32 now, NetFileStore *store)
 			break;
 		}
 		case NET_PHASE_LOADING:
-			for (size_t index = 0; expired && index < current.players.size(); ++index) {
-				if (!current.players[index].ready) {
-					remove_racer(&current.players[index]);
-				}
-			}
-			if (!enough || count_racers(false) == 0) {
-				begin_waiting_or_voting();
-			} else if (everybody_ready()) {
-				set_phase(NET_PHASE_RACING, times.race);
-			}
+			wait_until_ready(expired, NET_PHASE_GRID, times.grid);
+			break;
+		case NET_PHASE_GRID:
+			wait_until_ready(expired, NET_PHASE_RACING,
+							 times.countdown + (current_race.game.mode == NET_STUNTS_TIME_TRIAL
+													? current_race.game.minutes * MS_PER_MINUTE
+													: times.race));
 			break;
 		case NET_PHASE_RACING:
 			if (count_racers(false) == 0) {
 				begin_waiting_or_voting();
-			} else if (expired || count_racers(true) == 0) {
+			} else if (expired || race_decided()) {
 				begin_results();
 			}
 			break;
 		case NET_PHASE_RESULTS:
+			if (expired && current.game.mode == NET_STUNTS_CUP &&
+				current.cup_race >= NET_STUNTS_CUP_RACES) {
+				set_phase(NET_PHASE_PODIUM, times.podium);
+			} else if (expired) {
+				begin_waiting_or_voting();
+			}
+			break;
+		case NET_PHASE_PODIUM:
 			if (expired) {
+				clear_points();
 				begin_waiting_or_voting();
 			}
 			break;
@@ -271,6 +376,11 @@ void NetRoomHost::update(legacy_u32 now, NetFileStore *store)
 	legacy_u32 left = 0;
 	if (phase_length > elapsed()) {
 		left = (phase_length - elapsed() + MS_PER_SECOND - 1U) / MS_PER_SECOND;
+	}
+	current.race_clock = 0;
+	if (current.phase == NET_PHASE_RACING) {
+		current.race_clock =
+			static_cast<legacy_s32>(elapsed()) - static_cast<legacy_s32>(times.countdown);
 	}
 	/* Each player counts down alone, so the passing of time is not a change. */
 	current.seconds_left = static_cast<legacy_u16>(left);
@@ -314,6 +424,10 @@ void NetRoomHost::begin_waiting_or_voting()
 	if (current.players.size() >= NET_MIN_RACE_PLAYERS && !tracks.empty()) {
 		begin_voting();
 	} else {
+		/* A cup needs somebody to win against. */
+		if (current.cup_race != 0) {
+			clear_points();
+		}
 		set_phase(NET_PHASE_WAITING, 0);
 	}
 }
@@ -368,12 +482,18 @@ void NetRoomHost::begin_draw()
 		recent.erase(recent.begin());
 	}
 	++current.race_id;
+	if (current.game.mode == NET_STUNTS_CUP) {
+		++current.cup_race;
+	}
 	set_phase(NET_PHASE_DRAW, times.draw);
 }
 
 void NetRoomHost::begin_loading()
 {
 	current_race.id = current.race_id;
+	current_race.game = current.game;
+	/* The host starts behind its bots, with all of them in view. */
+	current_race.first_slot = current.game.bots != 0 ? 1U : 0U;
 	current_race.track = proposed[current.winner];
 	current_race.cars.clear();
 	for (size_t index = 0; index < current.players.size(); ++index) {
@@ -399,8 +519,8 @@ void NetRoomHost::begin_results()
 {
 	for (size_t index = 0; index < current.players.size(); ++index) {
 		NetPlayer &player = current.players[index];
-		if (player.racing && player.outcome == NET_OUTCOME_NONE) {
-			player.outcome = NET_OUTCOME_OUT;
+		if (player.racing && player.outcome != NET_OUTCOME_FINISHED) {
+			player.outcome = player.time != 0 ? NET_OUTCOME_FINISHED : NET_OUTCOME_OUT;
 		}
 	}
 	std::vector<NetPlayer> ranking = net_ranking(current);
@@ -420,6 +540,24 @@ void NetRoomHost::remove_racer(NetPlayer *player)
 	player->ready = false;
 	player->outcome = NET_OUTCOME_NONE;
 	player->time = 0;
+	player->progress = 0;
+}
+
+void NetRoomHost::wait_until_ready(bool expired, legacy_u8 next, legacy_u32 length)
+{
+	for (size_t index = 0; expired && index < current.players.size(); ++index) {
+		if (!current.players[index].ready) {
+			remove_racer(&current.players[index]);
+		}
+	}
+	if (current.players.size() < NET_MIN_RACE_PLAYERS || count_racers(false) == 0) {
+		begin_waiting_or_voting();
+	} else if (everybody_ready()) {
+		for (size_t index = 0; index < current.players.size(); ++index) {
+			current.players[index].ready = false;
+		}
+		set_phase(next, length);
+	}
 }
 
 size_t NetRoomHost::count_racers(bool unfinished_only) const

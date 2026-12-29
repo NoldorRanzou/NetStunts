@@ -16,6 +16,9 @@
 #endif
 
 #include "stateply_internal.h"
+#ifdef RESTUNTS_ONLINE
+#include "../online_state.h"
+#endif
 
 static void play_car_impact_sounds(struct CARSTATE *carstate, legacy_s16 car_index)
 {
@@ -114,6 +117,11 @@ static legacy_s16 handle_other_car_collision(struct CARSTATE *carstate, struct S
 											 struct SIMD *other_simd, struct VECTOR *car_pose,
 											 legacy_s16 car_index)
 {
+#ifdef RESTUNTS_ONLINE
+	if (online_state.racing != 0) {
+		return online_state.collide(carstate, simd, car_pose, car_index);
+	}
+#endif
 	if (gameconfig.game_opponenttype == 0) {
 		return 0;
 	}

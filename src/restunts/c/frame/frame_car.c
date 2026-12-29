@@ -1,4 +1,7 @@
 #include "frame_render_private.h"
+#ifdef RESTUNTS_ONLINE
+#include "../online_state.h"
+#endif
 
 legacy_s16 frame_car_z_adjust(const legacy_s8 *wheel_surfaces, struct MATRIX *rotation)
 {
@@ -220,6 +223,12 @@ void frame_place_cars(const struct FRAME_TILE_SELECTION *tiles, struct FRAME_CAR
 		frame_multi_replay_place_cars(tiles);
 	}
 	if (multi_replay_is_active()) {
+		return;
+	}
+#endif
+#ifdef RESTUNTS_ONLINE
+	if (online_state.racing != 0 && online_state.watching != 0) {
+		/* The state of the player is a copy of a car that is already placed. */
 		return;
 	}
 #endif

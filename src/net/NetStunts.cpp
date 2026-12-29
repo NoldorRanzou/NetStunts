@@ -1,12 +1,14 @@
 #include "NetStunts.h"
 #include "net_client.h"
 #include "net_options.h"
+#include "net_settings.h"
 #include <stdio.h>
 
 namespace
 {
 
-const legacy_char TITLE_PREFIX[] = "Stunts Online - ";
+const legacy_u32 MS_PER_SECOND = 1000U;
+const legacy_char TITLE_PREFIX[] = "NetStunts - ";
 /* Inside the directory with the game data. */
 const legacy_char DOWNLOAD_DIRECTORY[] = "online";
 
@@ -21,6 +23,10 @@ void take_messages()
 		client->messages.push_back(lines[index]);
 		if (client->messages.size() > NET_VISIBLE_MESSAGES) {
 			client->messages.pop_front();
+		}
+		client->notices.push_back(lines[index]);
+		if (client->notices.size() > NET_VISIBLE_MESSAGES) {
+			client->notices.pop_front();
 		}
 	}
 	if (!lines.empty()) {
@@ -52,7 +58,7 @@ NetClient *net_client()
 	return client;
 }
 
-bool net_client_open(const NetOptions &options, std::string *error)
+bool net_client_open(const NetOptions &options, const NET_STUNTS_GAME &game, std::string *error)
 {
 	net_stunts_stop();
 	if (enet_initialize() != 0) {
@@ -60,6 +66,7 @@ bool net_client_open(const NetOptions &options, std::string *error)
 		return false;
 	}
 	client = new NetClient(DOWNLOAD_DIRECTORY);
+	client->session.set_game(game);
 	if (!client->session.open(options, error)) {
 		net_stunts_stop();
 		return false;
@@ -75,7 +82,8 @@ legacy_int net_stunts_start(legacy_int *argc, legacy_char **argv)
 	if (!net_options_parse(argc, argv, &options, &error)) {
 		return fail(error);
 	}
-	if (options.mode != NET_MODE_OFFLINE && !net_client_open(options, &error)) {
+	if (options.mode != NET_MODE_OFFLINE &&
+		!net_client_open(options, net_settings_load().game, &error)) {
 		return fail(error);
 	}
 	return 1;
@@ -173,17 +181,95 @@ legacy_int net_stunts_can_choose_car(void)
 	return player == NULL || !player->racing || room.phase == NET_PHASE_RESULTS;
 }
 
+legacy_int net_stunts_showing_race(void)
+{
+	return client != NULL && client->session.showing(client->session.race().id);
+}
+
 legacy_int net_stunts_racing(void)
 {
 	return client != NULL && client->session.racing(client->session.race().id);
 }
 
+void net_stunts_wait_on_grid(void)
+{
+	if (client != NULL) {
+		client->session.wait_on_grid();
+	}
+}
+
+legacy_int net_stunts_race_clock(legacy_s32 *clock)
+{
+	return client != NULL && client->session.race_clock(clock);
+}
+
+legacy_u32 net_stunts_race_time_left(void)
+{
+	return client != NULL ? client->session.seconds_left() * MS_PER_SECOND : 0;
+}
+
+void net_stunts_send_pose(legacy_u8 slot, const struct NET_STUNTS_POSE *pose)
+{
+	if (client != NULL) {
+		client->session.send_pose(slot, *pose);
+	}
+}
+
+legacy_u8 net_stunts_own_slot(void)
+{
+	return client != NULL ? client->session.local_slot() : 0;
+}
+
+legacy_u32 net_stunts_clock(void)
+{
+	return enet_time_get();
+}
+
+legacy_int net_stunts_rival_pose(legacy_u8 slot, legacy_u32 clock, struct NET_STUNTS_POSE *pose)
+{
+	return client != NULL && client->session.pose(slot, clock, pose);
+}
+
+legacy_u32 net_stunts_get_standings(struct NET_STUNTS_STANDING standings[NET_STUNTS_MAX_CARS])
+{
+	if (client == NULL) {
+		return 0;
+	}
+	std::vector<NetPlayer> ranking = client->session.ranking();
+	legacy_u32 count = 0;
+	for (size_t index = 0; index < ranking.size() && count < NET_STUNTS_MAX_CARS; ++index) {
+		NET_STUNTS_STANDING &standing = standings[count];
+		const NetPlayer &player = ranking[index];
+		standing.slot = player.slot;
+		standing.driving = player.outcome == NET_OUTCOME_NONE;
+		standing.own = player.slot == client->session.local_slot();
+		standing.time = player.time;
+		if (copy_text(player.name, standing.name, sizeof(standing.name))) {
+			++count;
+		}
+	}
+	return count;
+}
+
+legacy_int net_stunts_next_notice(legacy_char notice[NET_STUNTS_NOTICE_SIZE])
+{
+	while (client != NULL && !client->notices.empty()) {
+		std::string text = client->notices.front();
+		client->notices.pop_front();
+		if (copy_text(text, notice, NET_STUNTS_NOTICE_SIZE)) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
 legacy_int net_stunts_get_race(struct NET_STUNTS_RACE *race)
 {
-	if (!net_stunts_racing()) {
+	if (!net_stunts_showing_race()) {
 		return 0;
 	}
 	NetSession &session = client->session;
+	client->notices.clear();
 	const NetRace &source = session.race();
 	const NetCarChoice &car = session.view().player(session.local_slot())->car;
 	race->id = source.id;
@@ -192,6 +278,8 @@ legacy_int net_stunts_get_race(struct NET_STUNTS_RACE *race)
 	race->material = car.material;
 	race->transmission = car.transmission;
 	race->grid_place = source.grid_place(session.local_slot());
+	race->watching = !session.racing(source.id);
+	race->game = source.game;
 	return copy_text(car.id, race->car_id, sizeof(race->car_id)) &&
 		   copy_text(source.track.name, race->track_name, sizeof(race->track_name)) &&
 		   copy_text(session.store().path(source.track), race->track_path,
@@ -215,6 +303,7 @@ legacy_u32 net_stunts_get_rivals(struct NET_STUNTS_RIVAL rivals[NET_STUNTS_MAX_R
 			rival.grid_place = client->session.race().grid_place(player.slot);
 			rival.material = player.car.material;
 			rival.transmission = player.car.transmission;
+			rival.bot = client->session.is_bot(player.slot);
 			++count;
 		}
 	}
@@ -239,9 +328,16 @@ legacy_int net_stunts_rival_file(legacy_u8 slot, legacy_u32 index,
 	return 0;
 }
 
-void net_stunts_finish_race(legacy_u16 id, legacy_int finished, legacy_u32 time)
+void net_stunts_finish_race(legacy_u8 slot, legacy_int finished, legacy_u32 time)
 {
 	if (client != NULL) {
-		client->session.finish_race(id, finished != 0, time);
+		client->session.finish_race(slot, finished != 0, time);
+	}
+}
+
+void net_stunts_leave_race(void)
+{
+	if (client != NULL) {
+		client->session.leave_race();
 	}
 }

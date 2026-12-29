@@ -9,6 +9,8 @@
 /* Space between the roof of the car and the text above it. */
 #define ONLINE_NAME_ROOF_CLEARANCE 10
 #define ONLINE_NAME_LINE_HEIGHT 9
+/* In a crowd, the names of the farthest cars are left out. */
+#define ONLINE_NAME_MAX_RAISED_LINES 2
 #define ONLINE_NAME_SCREEN_WIDTH 320
 /* Lines at the top of the view that belong to the elapsed time. */
 #define ONLINE_NAME_CLOCK_HEIGHT 15
@@ -24,10 +26,10 @@ struct ONLINE_NAME_LABEL {
 /* Find where the name goes. Returns zero if the car is not in view. */
 static legacy_s16 frame_online_place_name(struct ONLINE_NAME_LABEL *label,
 										  const struct ONLINE_CAR *car,
+										  const struct CARSTATE *carstate,
 										  const struct FRAME_CAMERA *camera,
 										  const struct RECTANGLE *cliprect)
 {
-	const struct CARSTATE *carstate = &car->pose.state;
 	struct VECTOR offset;
 	offset.x = frame_relative_position(carstate->car_position.lx, camera->position.x);
 	offset.y = LEGACY_S16_WRAP_ADD(
@@ -101,7 +103,8 @@ void frame_online_draw_names(const struct FRAME_CAMERA *camera, const struct REC
 	for (size_t index = 0; index < online_cars.count; index++) {
 		struct ONLINE_NAME_LABEL label;
 		if (!frame_multi_replay_car_drawn(index) ||
-			!frame_online_place_name(&label, &online_cars.cars[index], camera, cliprect)) {
+			!frame_online_place_name(&label, &online_cars.cars[index],
+									 &frame_online_car(index)->state, camera, cliprect)) {
 			continue;
 		}
 		size_t position = count++;
@@ -111,17 +114,24 @@ void frame_online_draw_names(const struct FRAME_CAMERA *camera, const struct REC
 		}
 		labels[position] = label;
 	}
+	size_t placed = 0;
 	for (size_t index = 0; index < count; index++) {
+		struct ONLINE_NAME_LABEL label = labels[index];
+		legacy_s16 lines = 0;
 		/* Names that would cover a closer one go above it. */
-		for (size_t other = 0; other < index;) {
-			if (frame_online_names_overlap(&labels[index], &labels[other])) {
-				labels[index].position.py =
+		for (size_t other = 0; other < placed && lines <= ONLINE_NAME_MAX_RAISED_LINES;) {
+			if (frame_online_names_overlap(&label, &labels[other])) {
+				label.position.py =
 					LEGACY_S16_WRAP_SUB(labels[other].position.py, ONLINE_NAME_LINE_HEIGHT);
+				lines++;
 				other = 0;
 			} else {
 				other++;
 			}
 		}
-		frame_online_draw_name(&labels[index], cliprect);
+		if (lines <= ONLINE_NAME_MAX_RAISED_LINES) {
+			labels[placed++] = label;
+			frame_online_draw_name(&label, cliprect);
+		}
 	}
 }

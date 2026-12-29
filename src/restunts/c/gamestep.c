@@ -8,6 +8,9 @@
 #include "state_internal.h"
 #include "physics/physics_internal.h"
 #include "extended/extended_gamestep.h"
+#ifdef RESTUNTS_ONLINE
+#include "online_state.h"
+#endif
 
 #define ACTIVE_CAR_COUNT_WITHOUT_OPPONENT 1U
 #define ACTIVE_CAR_COUNT_WITH_OPPONENT 2U
@@ -148,6 +151,12 @@ void update_follow_cameras(void)
 
 static void update_race_end_timing(void)
 {
+#ifdef RESTUNTS_ONLINE
+	if (online_state.racing != 0) {
+		/* The room decides when the race closes. */
+		return;
+	}
+#endif
 	if (state.game_end_event != 0 && state.game_frame_in_sec < state.game_frames_per_sec) {
 		state.game_frame_in_sec = LEGACY_S16_WRAP_ADD(state.game_frame_in_sec, 1);
 		if (state.game_frame_in_sec == state.game_frames_per_sec && race_exit_request == 0) {
@@ -234,10 +243,20 @@ static void update_gamestate_impl(legacy_s16 caller_si, legacy_s16 update_audio,
 	update_race_end_timing();
 
 	if (state.game_inputmode != GAME_INPUT_MODE_WAITING) {
-		update_player_tick_with_legacy_si(car_input, caller_si);
+#ifdef RESTUNTS_ONLINE
+		if (online_state.racing == 0 || online_state.watching == 0)
+#endif
+		{
+			update_player_tick_with_legacy_si(car_input, caller_si);
+		}
 		if (gameconfig.game_opponenttype != 0) {
 			update_opponent_tick();
 		}
+#ifdef RESTUNTS_ONLINE
+		if (online_state.racing != 0) {
+			online_state.step();
+		}
+#endif
 		update_follow_cameras();
 		if (state.game_particles_active != 0) {
 			update_crash_particles();

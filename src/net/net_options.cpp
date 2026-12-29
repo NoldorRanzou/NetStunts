@@ -6,7 +6,7 @@ namespace
 {
 
 const legacy_char DEFAULT_PLAYER_NAME[] = "Player";
-const legacy_char DEFAULT_ROOM_NAME[] = "Stunts Online";
+const legacy_char DEFAULT_ROOM_NAME[] = "NetStunts";
 const legacy_u32 DECIMAL_BASE = 10U;
 
 bool parse_port(const std::string &text, legacy_u16 *port)

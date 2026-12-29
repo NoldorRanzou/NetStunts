@@ -17,6 +17,9 @@
 #include "ghost/ghost.h"
 #include "frame/frame_internal.h"
 #include "renderer/settings.h"
+#ifdef RESTUNTS_ONLINE
+#include "online_state.h"
+#endif
 #ifdef RESTUNTS_AMIGA
 #include "../platform/amiga/amiga.h"
 #endif
@@ -193,6 +196,11 @@ legacy_s16 handle_ingame_kb_shortcuts(legacy_s16 key)
 #ifdef RESTUNTS_MULTI_REPLAY
 	if (multi_replay_is_active() && (key == 't' || key == 'T')) {
 		multi_replay_cycle_target(key == 'T' ? -1 : 1);
+		return 1;
+	}
+#endif
+#ifdef RESTUNTS_ONLINE
+	if (online_state.racing != 0 && online_state.handle_key(key) != 0) {
 		return 1;
 	}
 #endif

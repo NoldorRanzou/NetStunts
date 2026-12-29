@@ -2,4 +2,5 @@
 #include "online_cars.h"
 
 struct ONLINE_STATE online_state;
+struct ONLINE_HUD online_hud;
 struct ONLINE_CARS online_cars;

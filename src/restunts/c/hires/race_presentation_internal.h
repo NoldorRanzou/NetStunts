@@ -5,7 +5,7 @@
 #include "../gamestate.h"
 #include "../ghost/ghost.h"
 #ifdef RESTUNTS_SDL3
-#define RACE_PRESENTATION_VIEW_COUNT 13U
+#define RACE_PRESENTATION_VIEW_COUNT 14U
 #define RACE_PRESENTATION_SLOW_INTERVAL_SCALE 2U
 #define RACE_PRESENTATION_FAST_FRAME_SPAN 2
 

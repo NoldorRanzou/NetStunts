@@ -1,4 +1,9 @@
-# Chocolate Stunts
+# NetStunts
+
+Chocolate Stunts with online races for up to 8 players. See
+[Online mode](docs/online.md).
+
+## Chocolate Stunts
 
 A native PC/Mac/Android/Browser port (decompilation/recompilation) of Stunts 1.1 (Brøderbund version) for DOS.
 

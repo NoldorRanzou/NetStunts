@@ -518,8 +518,11 @@ static void race_run_frames(struct RACE_VIEWPORT_CACHE *cache)
 
 	while (1) {
 #ifdef RESTUNTS_ONLINE
-		if (online_state.racing != 0 && online_state.stop != 0) {
-			break;
+		if (online_state.racing != 0) {
+			if (online_state.stop != 0) {
+				break;
+			}
+			online_state.update();
 		}
 #endif
 #ifdef RESTUNTS_SDL3

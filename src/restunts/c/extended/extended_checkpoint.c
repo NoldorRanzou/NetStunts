@@ -363,6 +363,19 @@ legacy_s16 extended_checkpoint_finish_allowed(legacy_s16 car_index)
 	return checkpoint_complete(car_index);
 }
 
+void extended_checkpoint_restart(legacy_s16 car_index)
+{
+	if (car_index < 0 || (legacy_u16)car_index >= EXTENDED_CHECKPOINT_CAR_COUNT ||
+		!checkpoint_prepare()) {
+		return;
+	}
+	struct EXTENDED_CHECKPOINT_PROGRESS *progress = &extended_replay_clocks.checkpoints;
+	memset(progress->visited[car_index], 0, sizeof(progress->visited[car_index]));
+	for (size_t color = 0; color < EXTENDED_CHECKPOINT_COLOR_COUNT; color++) {
+		progress->remaining[car_index][color] = checkpoint_totals[color];
+	}
+}
+
 void extended_checkpoint_end_step(void)
 {
 	if (!checkpoint_prepare()) {

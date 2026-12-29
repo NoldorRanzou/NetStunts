@@ -289,7 +289,7 @@ cmake -S . -B out/sdl3-windows-x86 -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build out/sdl3-windows-x86
 ```
 
-The outputs are `restunts.exe`, `repldump.exe`, and `pixldump.exe` in their build
+The outputs are `NetStunts.exe`, `repldump.exe`, and `pixldump.exe` in their build
 directory, together with the required `nuked-opl2.dll`. Native Windows builds can use a MinGW-w64 environment with CMake and
 Ninja; select its GCC compiler directly instead of a Linux cross toolchain file.
 MSVC is not a supported compiler for this port.

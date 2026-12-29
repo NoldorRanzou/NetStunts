@@ -17,15 +17,20 @@ struct NetRoomTimes {
 	/* The draw waits this much more for cars that are still on their way. */
 	legacy_u32 upload;
 	legacy_u32 loading;
+	/* For opening the track, which takes longer on a slow computer. */
+	legacy_u32 grid;
+	/* From the moment when everybody is on the grid until the start. */
+	legacy_u32 countdown;
 	/* Below the ten minutes that the game can record. */
 	legacy_u32 race;
 	/* For the others, since the first player finishes. */
 	legacy_u32 finish;
 	legacy_u32 results;
+	legacy_u32 podium;
 
 	NetRoomTimes()
-		: voting(30000U), voted(3000U), draw(6000U), upload(30000U), loading(60000U), race(540000U),
-		  finish(60000U), results(15000U)
+		: voting(30000U), voted(3000U), draw(6000U), upload(30000U), loading(60000U), grid(30000U),
+		  countdown(4000U), race(540000U), finish(60000U), results(15000U), podium(20000U)
 	{
 	}
 };
@@ -40,17 +45,24 @@ class NetRoomHost
 
 	void set_tracks(const std::vector<NetFileKey> &available);
 	void set_race_settings(legacy_u16 rules, legacy_u8 frame_rate);
+	/* Changes the next race. Another mode also starts the points again. */
+	void set_game(const NET_STUNTS_GAME &game);
 
 	/* Returns the slot, or NET_NO_SLOT when the room is full. */
 	legacy_u8 join(const std::string &name);
 	void leave(legacy_u8 slot);
-	/* Keep the free places filled with invented players, who vote at random and
-	 * stay parked at the start. They give their place to real players. */
-	void use_test_drivers(bool use);
+	/* The computer of the host drives this place. */
+	bool is_bot(legacy_u8 slot) const
+	{
+		const NetPlayer *player = current.player(slot);
+		return player != NULL && player->bot;
+	}
 	void choose(legacy_u8 slot, const NetCarChoice &car, const std::vector<NetFileKey> &files,
 				legacy_u8 vote);
 	void ready(legacy_u8 slot, legacy_u16 race_id);
+	/* In a time trial, a player can finish many times. */
 	void finish(legacy_u8 slot, legacy_u16 race_id, legacy_u8 outcome, legacy_u32 time);
+	void advance(legacy_u8 slot, legacy_u32 progress);
 	/* The store says which files have already reached the host. */
 	void update(legacy_u32 now, NetFileStore *store);
 
@@ -75,9 +87,6 @@ class NetRoomHost
 	std::vector<NetFileKey> proposed;
 	std::vector<std::string> recent;
 	std::vector<NetFileKey> car_files[NET_MAX_PLAYERS];
-	bool test_drivers;
-	/* True for each place taken by an invented player. */
-	bool is_test_driver[NET_MAX_PLAYERS];
 	std::mt19937 random;
 	legacy_u32 last_update;
 	legacy_u32 phase_started;
@@ -95,15 +104,24 @@ class NetRoomHost
 	void begin_loading();
 	void begin_results();
 	void remove_racer(NetPlayer *player);
-	void fill_with_test_drivers();
-	void drive_test_drivers();
+	void insert(const NetPlayer &player);
+	void change_bots();
+	void update_bots();
+	void clear_points();
+	size_t count_winners() const;
+	bool race_decided() const;
 	size_t count_racers(bool unfinished_only) const;
+	/* Go on when everybody is ready, and later without those who are not. */
+	void wait_until_ready(bool expired, legacy_u8 next, legacy_u32 length);
 	bool everybody_ready() const;
 	bool everybody_voted() const;
 	bool files_present(legacy_u8 slot, NetFileStore *store) const;
 };
 
-/* Players of a race from first to last: finishers by time, then the rest. */
+/* Players of a race from first to last: those with a time, and then the rest by
+ * the distance that they covered. */
 std::vector<NetPlayer> net_ranking(const NetRoom &room);
+/* All players, by their points. */
+std::vector<NetPlayer> net_points_ranking(const NetRoom &room);
 
 #endif

@@ -13,11 +13,11 @@
     }
   ],
   "start": {
-    "program": ["bin/restunts.AppImage", "bin/restunts.exe", "bin/restunts"],
+    "program": ["bin/restunts.AppImage", "bin/NetStunts.exe", "bin/restunts"],
     "args": ["--recomplauncher-play"]
   },
   "prepare": {
-    "program": ["bin/restunts.AppImage", "bin/restunts.exe", "bin/restunts"],
+    "program": ["bin/restunts.AppImage", "bin/NetStunts.exe", "bin/restunts"],
     "args": ["--prepare-recomplauncher", "--stunts-folder={input:game}"],
     "label": "Import original Stunts 1.1 files",
     "done": ["{data}/game/.stunts-ready"],

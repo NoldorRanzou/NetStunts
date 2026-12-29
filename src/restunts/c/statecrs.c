@@ -6,6 +6,9 @@
 #include "race/race_stats.h"
 #include "car/car_audio.h"
 #include "audio/audio_control.h"
+#ifdef RESTUNTS_ONLINE
+#include "online_state.h"
+#endif
 #if defined(RESTUNTS_SDL3) && (!defined(RESTUNTS_HEADLESS) || defined(RESTUNTS_EXTENDED_REPLAY))
 #include "extended/extended_statecrs.h"
 #include "extended/extended_checkpoint.h"
@@ -290,7 +293,18 @@ void update_crash_state(legacy_s16 crash_event, legacy_s16 car_index)
 
 		case CRASH_EVENT_FINISH:
 #if defined(RESTUNTS_SDL3) && (!defined(RESTUNTS_HEADLESS) || defined(RESTUNTS_EXTENDED_REPLAY))
-			if (!extended_checkpoint_finish_allowed(car_index)) {
+			legacy_s16 finish_allowed = extended_checkpoint_finish_allowed(car_index);
+#ifdef RESTUNTS_ONLINE
+			/* All the bots share the opponent's checkpoints, so these mean nothing. */
+			finish_allowed = finish_allowed ||
+							 (online_state.racing != 0 && car_index != PLAYER_CAR_INDEX);
+#endif
+			if (!finish_allowed) {
+				return;
+			}
+#endif
+#ifdef RESTUNTS_ONLINE
+			if (online_state.racing != 0 && online_state.next_lap(car_index) != 0) {
 				return;
 			}
 #endif

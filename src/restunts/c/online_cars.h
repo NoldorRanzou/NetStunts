@@ -11,11 +11,15 @@
 struct ONLINE_CAR {
 	/* The same description that the viewer of several replays draws. */
 	struct MULTI_REPLAY_CAR pose;
+	/* Where it was one step before, to draw it between both positions. */
+	struct CARSTATE previous;
 	legacy_s8 name[ONLINE_CARS_NAME_SIZE];
 	/* Place in the room, from 0 to 7. */
 	legacy_u8 slot;
 	/* Nonzero if an original car replaces one that cannot be loaded. */
 	legacy_u8 uses_spare;
+	/* Nonzero if the car is no longer on the track. */
+	legacy_u8 hidden;
 };
 
 struct ONLINE_CARS {

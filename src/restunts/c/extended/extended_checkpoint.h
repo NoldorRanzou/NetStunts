@@ -43,6 +43,8 @@ legacy_s16 extended_checkpoint_passed(const struct CSTRK_OBJECT *object, legacy_
  * Colored tracks additionally require a finite, forward finish-gate crossing
  * after completing every checkpoint of at least one color present on the map. */
 legacy_s16 extended_checkpoint_finish_allowed(legacy_s16 car_index);
+/* The car starts another lap and must pass all its checkpoints again. */
+void extended_checkpoint_restart(legacy_s16 car_index);
 #endif
 
 #endif

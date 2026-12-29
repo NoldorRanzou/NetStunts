@@ -2,6 +2,8 @@
 #define STUNTS_NET_STUNTS_H
 
 #include "../restunts/c/legacy.h"
+#include "net_game.h"
+#include "net_pose.h"
 
 /* The only door between the C game and the C++ online module. Call all of it
  * from the main thread. */
@@ -15,6 +17,8 @@ extern "C" {
 #define NET_STUNTS_CAR_ID_SIZE 5U
 #define NET_STUNTS_PLAYER_NAME_SIZE 25U
 #define NET_STUNTS_MAX_RIVALS 7U
+#define NET_STUNTS_MAX_CARS 8U
+#define NET_STUNTS_NOTICE_SIZE 80U
 
 /* What the game needs to start a race of the room. */
 struct NET_STUNTS_RACE {
@@ -25,6 +29,9 @@ struct NET_STUNTS_RACE {
 	legacy_u8 transmission;
 	/* Place at the start, from 0 to 7. */
 	legacy_u8 grid_place;
+	/* Nonzero for a player who only watches this race. */
+	legacy_u8 watching;
+	struct NET_STUNTS_GAME game;
 	legacy_char car_id[NET_STUNTS_CAR_ID_SIZE];
 	/* File name with extension, and where to open it. */
 	legacy_char track_name[NET_STUNTS_NAME_SIZE];
@@ -38,7 +45,21 @@ struct NET_STUNTS_RIVAL {
 	legacy_u8 grid_place;
 	legacy_u8 material;
 	legacy_u8 transmission;
+	/* Nonzero if this computer drives it. */
+	legacy_u8 bot;
 	legacy_char car_id[NET_STUNTS_CAR_ID_SIZE];
+	legacy_char name[NET_STUNTS_PLAYER_NAME_SIZE];
+};
+
+/* The situation of one car of the race. */
+struct NET_STUNTS_STANDING {
+	legacy_u8 slot;
+	/* Nonzero while it goes on driving. */
+	legacy_u8 driving;
+	/* Nonzero for the player of this computer. */
+	legacy_u8 own;
+	/* Finish time in simulation frames, the best one in a time trial, or zero. */
+	legacy_u32 time;
 	legacy_char name[NET_STUNTS_PLAYER_NAME_SIZE];
 };
 
@@ -68,8 +89,29 @@ void net_stunts_choose_car(const legacy_char *id, legacy_u8 material, legacy_u8 
 /* True while the car of this player can still be changed. */
 legacy_int net_stunts_can_choose_car(void);
 
+/* True while the screen of the race must be open, to drive or to watch. */
+legacy_int net_stunts_showing_race(void);
 /* True if this player must be driving now. */
 legacy_int net_stunts_racing(void);
+/* The track is open and this player waits for the start. */
+void net_stunts_wait_on_grid(void);
+/* Fill in the milliseconds since the start, negative before it. Returns zero
+ * while some players are still opening the track. */
+legacy_int net_stunts_race_clock(legacy_s32 *clock);
+/* Milliseconds left of the race. */
+legacy_u32 net_stunts_race_time_left(void);
+/* Tell the others where a car of this computer is: the own one or a bot. */
+void net_stunts_send_pose(legacy_u8 slot, const struct NET_STUNTS_POSE *pose);
+legacy_u8 net_stunts_own_slot(void);
+/* The clock of the positions, in milliseconds. */
+legacy_u32 net_stunts_clock(void);
+/* Where the car of another player was at that moment, which must be close to
+ * now. Returns zero if it is not in the race or has not moved yet. */
+legacy_int net_stunts_rival_pose(legacy_u8 slot, legacy_u32 clock, struct NET_STUNTS_POSE *pose);
+/* Fill in all the cars of the race from first to last, and return how many. */
+legacy_u32 net_stunts_get_standings(struct NET_STUNTS_STANDING standings[NET_STUNTS_MAX_CARS]);
+/* Take the next thing that happened in the race. Returns zero if there is none. */
+legacy_int net_stunts_next_notice(legacy_char notice[NET_STUNTS_NOTICE_SIZE]);
 /* Fill in the race to drive. Returns zero if there is none. */
 legacy_int net_stunts_get_race(struct NET_STUNTS_RACE *race);
 /* Fill in the other players of the race, in slot order, and return how many. */
@@ -79,8 +121,11 @@ legacy_u32 net_stunts_get_rivals(struct NET_STUNTS_RIVAL rivals[NET_STUNTS_MAX_R
 legacy_int net_stunts_rival_file(legacy_u8 slot, legacy_u32 index,
 								 legacy_char name[NET_STUNTS_NAME_SIZE],
 								 legacy_char path[NET_STUNTS_PATH_SIZE]);
-/* The time counts simulation frames and includes penalties. */
-void net_stunts_finish_race(legacy_u16 id, legacy_int finished, legacy_u32 time);
+/* The own car or a bot ended its race. In a time trial, a car can finish many
+ * times. The time counts simulation frames and includes penalties. */
+void net_stunts_finish_race(legacy_u8 slot, legacy_int finished, legacy_u32 time);
+/* The player closed the screen of the race. */
+void net_stunts_leave_race(void);
 
 #ifdef __cplusplus
 }

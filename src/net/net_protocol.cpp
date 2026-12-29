@@ -1,4 +1,5 @@
 #include "net_protocol.h"
+#include <stdio.h>
 
 namespace
 {
@@ -12,6 +13,10 @@ const size_t MAX_FILE_NAME_LENGTH = 32U;
 const size_t TRANSMISSION_COUNT = 2U;
 const legacy_u8 PLAYER_RACING = 1U;
 const legacy_u8 PLAYER_READY = 2U;
+const legacy_u8 PLAYER_BOT = 4U;
+const size_t TIME_TEXT_SIZE = 32U;
+const legacy_u32 SECONDS_PER_MINUTE = 60U;
+const legacy_u32 HUNDREDTHS = 100U;
 
 class Writer
 {
@@ -45,6 +50,47 @@ class Writer
 	void u32(legacy_u32 value)
 	{
 		number(value, LEGACY_DWORD_BYTES);
+	}
+
+	void s16(legacy_s16 value)
+	{
+		u16(static_cast<legacy_u16>(value));
+	}
+
+	void s32(legacy_s32 value)
+	{
+		u32(static_cast<legacy_u32>(value));
+	}
+
+	void pose(const NET_STUNTS_POSE &value)
+	{
+		u32(value.tick);
+		u8(value.life);
+		for (size_t axis = 0; axis < NET_STUNTS_AXES; ++axis) {
+			s32(value.position[axis]);
+			s16(value.rotation[axis]);
+		}
+		s16(value.steering);
+		for (size_t wheel = 0; wheel < NET_STUNTS_WHEELS; ++wheel) {
+			s16(value.suspension[wheel]);
+			u8(value.surfaces[wheel]);
+		}
+		u16(value.speed);
+		s16(value.rpm);
+		u8(value.braking);
+		u8(value.crash);
+		u8(value.sounds);
+		u8(value.lap);
+		u32(value.progress);
+	}
+
+	void game(const NET_STUNTS_GAME &value)
+	{
+		u8(value.mode);
+		u8(value.collisions);
+		u8(value.laps);
+		u8(value.minutes);
+		u8(value.bots);
 	}
 
 	void car(const NetCarChoice &choice)
@@ -114,6 +160,51 @@ class Reader
 	legacy_u32 u32()
 	{
 		return number(LEGACY_DWORD_BYTES);
+	}
+
+	legacy_s16 s16()
+	{
+		return static_cast<legacy_s16>(u16());
+	}
+
+	legacy_s32 s32()
+	{
+		return static_cast<legacy_s32>(u32());
+	}
+
+	NET_STUNTS_POSE pose()
+	{
+		NET_STUNTS_POSE value = NET_STUNTS_POSE();
+		value.tick = u32();
+		value.life = u8();
+		for (size_t axis = 0; axis < NET_STUNTS_AXES; ++axis) {
+			value.position[axis] = s32();
+			value.rotation[axis] = s16();
+		}
+		value.steering = s16();
+		for (size_t wheel = 0; wheel < NET_STUNTS_WHEELS; ++wheel) {
+			value.suspension[wheel] = s16();
+			value.surfaces[wheel] = u8();
+		}
+		value.speed = u16();
+		value.rpm = s16();
+		value.braking = u8();
+		value.crash = u8();
+		value.sounds = u8();
+		value.lap = u8();
+		value.progress = u32();
+		return value;
+	}
+
+	NET_STUNTS_GAME game()
+	{
+		NET_STUNTS_GAME value = NET_STUNTS_GAME();
+		value.mode = below(NET_STUNTS_MODE_COUNT);
+		value.collisions = u8();
+		value.laps = below(NET_STUNTS_MAX_LAPS + 1U);
+		value.minutes = below(NET_STUNTS_MAX_MINUTES + 1U);
+		value.bots = below(NET_STUNTS_MAX_BOTS + 1U);
+		return value;
 	}
 
 	/* A number below a limit. */
@@ -246,6 +337,9 @@ void write_room(Writer *writer, const NetRoom &room)
 	writer->u8(room.phase);
 	writer->u16(room.seconds_left);
 	writer->u16(room.race_id);
+	writer->s32(room.race_clock);
+	writer->game(room.game);
+	writer->u8(room.cup_race);
 	writer->u8(static_cast<legacy_u8>(room.proposals.size()));
 	for (size_t index = 0; index < room.proposals.size(); ++index) {
 		writer->text(room.proposals[index]);
@@ -260,10 +354,12 @@ void write_room(Writer *writer, const NetRoom &room)
 		writer->car(player.car);
 		writer->u8(player.vote);
 		writer->u8(static_cast<legacy_u8>((player.racing ? PLAYER_RACING : 0U) |
-										  (player.ready ? PLAYER_READY : 0U)));
+										  (player.ready ? PLAYER_READY : 0U) |
+										  (player.bot ? PLAYER_BOT : 0U)));
 		writer->u8(player.outcome);
 		writer->u32(player.time);
 		writer->u16(player.points);
+		writer->u32(player.progress);
 	}
 }
 
@@ -272,6 +368,9 @@ bool read_room(Reader *reader, NetRoom *room)
 	room->phase = reader->below(NET_PHASE_COUNT);
 	room->seconds_left = reader->u16();
 	room->race_id = reader->u16();
+	room->race_clock = reader->s32();
+	room->game = reader->game();
+	room->cup_race = reader->u8();
 	size_t proposals = reader->below(NET_PROPOSAL_COUNT + 1U);
 	for (size_t index = 0; reader->ok() && index < proposals; ++index) {
 		room->proposals.push_back(reader->text());
@@ -292,9 +391,11 @@ bool read_room(Reader *reader, NetRoom *room)
 		legacy_u8 flags = reader->u8();
 		player.racing = (flags & PLAYER_RACING) != 0;
 		player.ready = (flags & PLAYER_READY) != 0;
+		player.bot = (flags & PLAYER_BOT) != 0;
 		player.outcome = reader->below(NET_OUTCOME_COUNT);
 		player.time = reader->u32();
 		player.points = reader->u16();
+		player.progress = reader->u32();
 		/* Slot order also rules out repeated slots. */
 		if (!room->players.empty() && player.slot <= room->players.back().slot) {
 			return false;
@@ -352,6 +453,7 @@ NetBytes net_message_encode(const NetMessage &message)
 			writer.u16(message.race.rules);
 			writer.u8(message.race.frame_rate);
 			writer.u8(message.race.first_slot);
+			writer.game(message.race.game);
 			writer.file(message.race.track);
 			writer.u8(static_cast<legacy_u8>(message.race.cars.size()));
 			for (size_t index = 0; index < message.race.cars.size(); ++index) {
@@ -374,6 +476,11 @@ NetBytes net_message_encode(const NetMessage &message)
 			writer.file(message.file);
 			writer.u32(message.offset);
 			writer.bytes.insert(writer.bytes.end(), message.block.begin(), message.block.end());
+			break;
+		case NET_MESSAGE_POSE:
+			writer.u16(message.race.id);
+			writer.u8(message.slot);
+			writer.pose(message.pose);
 			break;
 	}
 	return writer.bytes;
@@ -418,6 +525,7 @@ bool net_message_decode(const legacy_u8 *data, size_t size, NetMessage *message)
 			message->race.rules = reader.u16();
 			message->race.frame_rate = reader.u8();
 			message->race.first_slot = static_cast<legacy_u8>(reader.below(NET_MAX_PLAYERS));
+			message->race.game = reader.game();
 			message->race.track = reader.file();
 			if (!net_file_is_track(message->race.track)) {
 				return false;
@@ -440,10 +548,28 @@ bool net_message_decode(const legacy_u8 *data, size_t size, NetMessage *message)
 			message->offset = reader.u32();
 			message->block = reader.rest(NET_FILE_BLOCK_SIZE);
 			break;
+		case NET_MESSAGE_POSE:
+			message->race.id = reader.u16();
+			message->slot = reader.slot();
+			message->pose = reader.pose();
+			break;
 		default:
 			return false;
 	}
 	return reader.finished();
+}
+
+std::string net_time_text(legacy_u32 frames, legacy_u8 frame_rate)
+{
+	if (frame_rate == 0) {
+		return "-";
+	}
+	legacy_u32 seconds = frames / frame_rate;
+	legacy_char text[TIME_TEXT_SIZE];
+	snprintf(text, sizeof(text), "%" LEGACY_PRIu32 ":%02" LEGACY_PRIu32 ".%02" LEGACY_PRIu32,
+			 seconds / SECONDS_PER_MINUTE, seconds % SECONDS_PER_MINUTE,
+			 frames % frame_rate * HUNDREDTHS / frame_rate);
+	return text;
 }
 
 std::string net_clean_text(const std::string &text)

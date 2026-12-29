@@ -5,10 +5,8 @@
 #include "../../c/car/car_model.h"
 #include "../../c/car/car_speed.h"
 #include "../../c/audio/audio_control.h"
-#include "../../c/crash_state.h"
 #include "../../c/driving_rules.h"
 #include "../../c/extended/extended_file.h"
-#include "../../c/extended/extended_highscore_ui.h"
 #include "../../c/extended/extended_menu_runtime.h"
 #include "../../c/extended/extended_replay_runtime.h"
 #include "../../c/extended/extended_track.h"
@@ -25,7 +23,6 @@
 #include "../../c/platform.h"
 #include "../../c/race/race.h"
 #include "../../c/race/race_route.h"
-#include "../../c/race/race_stats.h"
 #include "../../c/replay/multi_replay_capture.h"
 #include "../../c/replay/replay.h"
 #include "../../c/resource.h"
@@ -35,10 +32,11 @@
 #include "../../../net/NetStunts.h"
 #include "../../../net/net_lobby.h"
 #include "online.h"
+#include "online_race.h"
 #include "sdl3.h"
 #include "touch.h"
 
-#define ONLINE_WINDOW_TITLE "Chocolate Stunts"
+#define ONLINE_WINDOW_TITLE "NetStunts"
 #define ONLINE_LOBBY_DELAY_MS 5U
 #define ONLINE_CAR_CAPACITY 256U
 #define ONLINE_CAR_NAME_SIZE 32U
@@ -54,7 +52,7 @@ static legacy_u8 choosing_car;
 static void online_update(void)
 {
 	net_stunts_update();
-	online_state.stop = !net_stunts_racing();
+	online_state.stop = !net_stunts_showing_race();
 	if (choosing_car && !net_stunts_can_choose_car()) {
 		/* The vote is over: close the car menu, as the Escape key does. */
 		choosing_car = false;
@@ -311,7 +309,7 @@ static void online_select_car_files(const struct ONLINE_CAR *car)
 
 /* Read the measures of the car, after making sure that it has what the game
  * takes for granted. A damaged file of another player must not close the game. */
-static legacy_u8 online_load_car(struct ONLINE_CAR *car)
+static legacy_u8 online_load_car(struct ONLINE_CAR *car, const struct NET_STUNTS_RIVAL *rival)
 {
 	static const legacy_char *const shapes[] = {"car0", "car1", "car2"};
 	if (!multi_replay_car_available(car->pose.id)) {
@@ -323,6 +321,9 @@ static legacy_u8 online_load_car(struct ONLINE_CAR *car)
 	const legacy_u8 far *simd = (const legacy_u8 far *)locate_shape_nofatal(resource, "simd");
 	legacy_u8 complete = simd != NULL && simd_decode(&car->pose.simd, simd) != 0;
 	car->pose.simd.aerorestable = NULL;
+	if (complete && rival->bot) {
+		online_bots_add(online_cars.count, resource, rival);
+	}
 	unload_resource(resource);
 
 	legacy_s8 model_name[] = "st????";
@@ -351,14 +352,14 @@ static void online_prepare_cars(void)
 		SDL_strlcpy((legacy_char *)car->name, rivals[index].name, sizeof(car->name));
 		memcpy(car->pose.id, rivals[index].car_id, FILE_CAR_ID_LENGTH);
 		online_select_car_files(car);
-		legacy_u8 loaded = online_load_car(car);
+		legacy_u8 loaded = online_load_car(car, &rivals[index]);
 		if (!loaded) {
 			/* A slot without files uses the installed cars. */
 			SDL_Log("The car %s of %s cannot be loaded", rivals[index].car_id, rivals[index].name);
 			online_select_car_files(NULL);
 			memcpy(car->pose.id, ONLINE_SPARE_CAR, FILE_CAR_ID_LENGTH);
 			car->uses_spare = true;
-			loaded = online_load_car(car);
+			loaded = online_load_car(car, &rivals[index]);
 		}
 		online_select_car_files(NULL);
 		if (loaded) {
@@ -376,10 +377,10 @@ static void online_run_race(const struct NET_STUNTS_RACE *race)
 	const struct GAMEINFO own_config = gameconfig;
 	const legacy_u16 own_rules = driving_rules_current();
 	const legacy_u16 own_frame_rate = configured_frame_rate;
-	legacy_int finished = false;
-	legacy_u32 time = 0;
 
-	memcpy(gameconfig.game_playercarid, race->car_id, FILE_CAR_ID_LENGTH);
+	/* Somebody who only watches may not have chosen a car. */
+	memcpy(gameconfig.game_playercarid, race->car_id[0] != 0 ? race->car_id : ONLINE_SPARE_CAR,
+		   FILE_CAR_ID_LENGTH);
 	gameconfig.game_playermaterial = (legacy_s8)race->material;
 	gameconfig.game_playertransmission =
 		race->transmission != 0 ? TRANSMISSION_AUTOMATIC : TRANSMISSION_MANUAL;
@@ -402,17 +403,18 @@ static void online_run_race(const struct NET_STUNTS_RACE *race)
 		online_state.grid_place = race->grid_place;
 		init_game_state(GAMESTATE_INIT_RESET_CHECKPOINTS);
 		online_prepare_cars();
+		online_race_begin(race);
 		gameconfig.game_recordedframes = 0;
 		extended_menu_begin_track_recording();
 		show_waiting();
 		run_game();
 		online_state.racing = false;
+		online_race_end();
 		online_cars.count = 0;
-		finished = state.game_end_event == CRASH_EVENT_FINISH;
-		time = extended_highscore_player_finish((legacy_u16)gState_total_finish_time);
 		mmgr_release(cvxptr);
 	}
-	net_stunts_finish_race(race->id, finished, time);
+	/* Only a player who closed the race before its end leaves it. */
+	net_stunts_leave_race();
 
 	extended_replay_runtime_clear();
 	gameconfig = own_config;

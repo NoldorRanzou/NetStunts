@@ -22,6 +22,10 @@
 #include "../crash_state.h"
 #include "../platform.h"
 #include "../dashboard.h"
+#ifdef RESTUNTS_ONLINE
+#include "../online_state.h"
+#include "frame_render_private.h"
+#endif
 
 #define OVERLAY_SCREEN_WIDTH 320
 #define OVERLAY_REFERENCE_HEIGHT 200L
@@ -323,6 +327,14 @@ static struct RECTANGLE *draw_ingame_text_content(void)
 		return &rect_ingame_text;
 	}
 
+#ifdef RESTUNTS_ONLINE
+	if (online_state.racing != 0) {
+		frame_online_draw_status();
+		if (state.game_inputmode == GAME_INPUT_MODE_WAITING || online_state.watching != 0) {
+			return &rect_ingame_text;
+		}
+	}
+#endif
 	if (state.game_inputmode == GAME_INPUT_MODE_WAITING) {
 		draw_centered_ingame_resource("pre", PREPARE_TEXT_Y);
 		return &rect_ingame_text;

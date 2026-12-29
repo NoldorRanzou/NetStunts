@@ -19,7 +19,7 @@
 #endif
 
 static const legacy_s8 command_line_version_prefix[] =
-	"Chocolate Stunts (Restunts)" COMMAND_LINE_NEWLINE "Version ";
+	"NetStunts, based on Chocolate Stunts (Restunts)" COMMAND_LINE_NEWLINE "Version ";
 static const legacy_s8 command_line_revision[] = RESTUNTS_GIT_HASH;
 static const legacy_s8 command_line_version_suffix[] =
 	" (" RESTUNTS_BUILD_DATE ")" COMMAND_LINE_NEWLINE;

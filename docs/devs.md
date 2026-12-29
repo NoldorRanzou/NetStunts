@@ -256,7 +256,7 @@ After adding game assets, run the native tests and game in the same terminal:
 ```sh
 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy \
     ctest --test-dir out/sdl3-windows-x64-msys2 --output-on-failure
-./out/sdl3-windows-x64-msys2/restunts.exe --data-dir stunts
+./out/sdl3-windows-x64-msys2/NetStunts.exe --data-dir stunts
 ```
 
 Keep `nuked-opl2.dll` beside the three `.exe` files. For **Windows x86** from a

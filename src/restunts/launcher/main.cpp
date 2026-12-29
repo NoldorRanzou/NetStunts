@@ -22,7 +22,7 @@
 #include <QtWidgets/QWidget>
 #endif
 
-static const legacy_char LAUNCHER_TITLE[] = "Chocolate Stunts";
+static const legacy_char LAUNCHER_TITLE[] = "NetStunts";
 static const legacy_char LAUNCHER_APP_NAME[] = "Restunts";
 static const legacy_char DATA_DIRECTORY_OPTION[] = "--data-dir";
 static const legacy_char GAME_OPTION[] = "--game";
@@ -30,7 +30,7 @@ static const legacy_char WAIT_FOR_GAME_OPTION[] = "--wait-for-game";
 static const legacy_char TRACK_EDITOR_OPTION[] = "--track-editor";
 static const legacy_char ROM_INVENTORY_OPTION[] = "--list-mt-32-roms";
 #ifdef __WXMSW__
-static const legacy_char GAME_FILENAME[] = "restunts.exe";
+static const legacy_char GAME_FILENAME[] = "NetStunts.exe";
 static const legacy_char GENGHOST_GUI_FILENAME[] = "genghost-gui.exe";
 #else
 static const legacy_char GAME_FILENAME[] = "restunts";

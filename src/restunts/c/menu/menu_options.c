@@ -376,7 +376,7 @@ legacy_u16 run_option_menu(void)
 #else
 	sprite_clear_target((legacy_u8)graphics_menu_background_color);
 #endif
-	legacy_s8 title_text[] = "Chocolate Stunts";
+	legacy_s8 title_text[] = "NetStunts";
 	intro_draw_text(title_text, font_centered_text_x(title_text), 6,
 					VIDEO_UI_COLOR(dialog_fnt_colour), 0);
 	legacy_s8 version_text[] = "Version 0000000 (" RESTUNTS_BUILD_DATE ")";

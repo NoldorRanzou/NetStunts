@@ -97,6 +97,16 @@ NetFileKey file_key(const std::string &name, legacy_u32 size)
 	return key;
 }
 
+NET_STUNTS_GAME game_of(legacy_u8 mode, legacy_u8 bots)
+{
+	NET_STUNTS_GAME game = NET_STUNTS_GAME();
+	game.mode = mode;
+	game.bots = bots;
+	game.laps = 3;
+	game.minutes = 2;
+	return game;
+}
+
 /* Every shortened copy of a message and every trailing byte is an error. */
 NetMessage check_message(const NetMessage &message)
 {
@@ -158,6 +168,7 @@ void test_protocol()
 	load.race.rules = 5;
 	load.race.frame_rate = 20;
 	load.race.first_slot = 3;
+	load.race.game = game_of(NET_STUNTS_LAPS, 2);
 	load.race.track = file_key("MY TRACK.CSTRK", 5000);
 	load.race.cars.push_back(NetRaceCar());
 	load.race.cars[0].file = file_key("CARZZZZ.RES", 10);
@@ -166,6 +177,7 @@ void test_protocol()
 	CHECK(read.race.cars.size() == 1U && read.race.cars[0].file == load.race.cars[0].file &&
 		  read.race.cars[0].driven_by(0) && !read.race.cars[0].driven_by(1) &&
 		  read.race.cars[0].driven_by(7));
+	CHECK(read.race.game.mode == NET_STUNTS_LAPS && read.race.game.laps == 3);
 	CHECK(read.race.track == load.race.track && read.race.id == 9 && read.race.rules == 5 &&
 		  read.race.frame_rate == 20 && read.race.grid_place(3) == 0 &&
 		  read.race.grid_place(2) == 7);
@@ -173,7 +185,21 @@ void test_protocol()
 	bytes = net_message_encode(load);
 	CHECK(!net_message_decode(&bytes[0], bytes.size(), &read));
 
-	const legacy_u8 expected_hello[] = {1, 'S', 'T', 'N', 'L', 3, 0, 2, 'Y', 'o'};
+	NetMessage position;
+	position.type = NET_MESSAGE_POSE;
+	position.slot = 5;
+	position.pose.tick = 70000;
+	position.pose.position[2] = -5;
+	position.pose.rotation[1] = -300;
+	position.pose.suspension[3] = -7;
+	position.pose.rpm = 9000;
+	position.pose.progress = 80000;
+	read = check_message(position);
+	CHECK(read.slot == 5 && read.pose.tick == 70000 && read.pose.position[2] == -5 &&
+		  read.pose.rotation[1] == -300 && read.pose.suspension[3] == -7 &&
+		  read.pose.rpm == 9000 && read.pose.progress == 80000);
+
+	const legacy_u8 expected_hello[] = {1, 'S', 'T', 'N', 'L', 4, 0, 2, 'Y', 'o'};
 	NetMessage hello;
 	hello.type = NET_MESSAGE_HELLO;
 	hello.text = "Yo";
@@ -390,6 +416,11 @@ void test_room_rules()
 		CHECK(room.room().phase == NET_PHASE_LOADING);
 		now += times.loading;
 		room.update(now, &store);
+		CHECK(room.room().phase == NET_PHASE_GRID && !room.room().player(0)->ready);
+		room.ready(0, id);
+		room.ready(1, id);
+		room.ready(3, id);
+		room.update(now, &store);
 		CHECK(room.room().phase == NET_PHASE_RACING);
 		CHECK(!room.room().player(2)->racing && !room.room().player(4)->racing);
 
@@ -425,15 +456,31 @@ void test_room_rules()
 	CHECK(wins[0] > 260U && wins[0] < 340U);
 }
 
-/* One real player can race alone against invented ones. */
-void test_test_drivers()
+/* Advance a room from its vote to its race, with everybody ready. */
+void start_race(NetRoomHost *room, NetFileStore *store, const NetRoomTimes &times, legacy_u32 *now)
+{
+	const legacy_u32 steps[] = {0, times.voting, times.draw, 0, 0};
+	for (size_t step = 0; step < sizeof(steps) / sizeof(steps[0]); ++step) {
+		*now += steps[step];
+		room->update(*now, store);
+		for (legacy_u8 slot = 0; slot < NET_MAX_PLAYERS; ++slot) {
+			room->ready(slot, room->room().race_id);
+		}
+	}
+	room->update(*now, store);
+	CHECK(room->room().phase == NET_PHASE_RACING);
+	CHECK(room->room().race_clock == -static_cast<legacy_s32>(times.countdown));
+}
+
+/* One player can race alone against bots, which give their places to others. */
+void test_bots()
 {
 	const std::vector<NetFileKey> no_files;
 	NetRoomTimes times;
 	NetFileStore store(DOWNLOADS);
 	NetRoomHost room(1, times);
 	room.set_tracks(tracks_named({"A", "B"}));
-	room.use_test_drivers(true);
+	room.set_game(game_of(NET_STUNTS_CLASSIC, 7));
 	NetCarChoice car;
 	car.id = "VETT";
 	legacy_u32 now = 1000;
@@ -442,30 +489,173 @@ void test_test_drivers()
 	room.update(now, &store);
 	room.update(now, &store);
 	CHECK(room.room().phase == NET_PHASE_VOTING && room.room().players.size() == NET_MAX_PLAYERS);
-	CHECK(room.room().player(0)->vote == NET_VOTE_NONE && room.room().seconds_left == 30);
+	CHECK(room.room().player(0)->vote == NET_VOTE_NONE && !room.is_bot(0) && room.is_bot(7));
 
-	/* A real player takes one of their places. */
+	/* A player takes the place of one of them. */
 	CHECK(room.join("Real") == 7 && room.room().players.size() == NET_MAX_PLAYERS);
 	room.choose(7, car, no_files, NET_VOTE_RANDOM);
-	room.choose(0, car, no_files, 0);
-	room.update(now, &store);
-	now += times.voted;
-	room.update(now, &store);
-	CHECK(room.room().phase == NET_PHASE_DRAW);
-	now += times.draw;
-	room.update(now, &store);
+	start_race(&room, &store, times, &now);
 	legacy_u16 id = room.race().id;
-	room.ready(0, id);
-	room.ready(7, id);
-	room.update(now, &store);
-	CHECK(room.room().phase == NET_PHASE_RACING && room.room().player(6)->racing);
-	room.update(now, &store);
-	CHECK(room.room().phase == NET_PHASE_RACING);
+	CHECK(room.room().player(6)->racing && !room.is_bot(7) && room.race().grid_place(0) == 7);
 	room.finish(0, id, NET_OUTCOME_FINISHED, 100);
 	room.finish(7, id, NET_OUTCOME_OUT, 0);
+	for (legacy_u8 slot = 1; slot < 7U; ++slot) {
+		room.advance(slot, slot);
+		room.finish(slot, id, NET_OUTCOME_OUT, 0);
+	}
 	room.update(now, &store);
 	CHECK(room.room().phase == NET_PHASE_RESULTS && room.room().player(0)->points == 10 &&
 		  room.room().player(1)->points == 0);
+	CHECK(net_ranking(room.room())[1].slot == 6 && net_ranking(room.room())[7].slot == 7);
+
+	/* With fewer bots, the others leave before the next race. */
+	room.set_game(game_of(NET_STUNTS_CLASSIC, 3));
+	now += times.results;
+	room.update(now, &store);
+	room.update(now, &store);
+	CHECK(room.room().players.size() == 4 && room.room().player(7) != NULL);
+}
+
+void test_modes()
+{
+	const std::vector<NetFileKey> no_files;
+	NetRoomTimes times;
+	NetFileStore store(DOWNLOADS);
+	NetRoomHost room(1, times);
+	room.set_race_settings(0, 20);
+	room.set_tracks(tracks_named({"A", "B"}));
+	NetCarChoice car;
+	car.id = "VETT";
+	for (legacy_u8 slot = 0; slot < 5U; ++slot) {
+		CHECK(room.join("P") == slot);
+		room.choose(slot, car, no_files, NET_VOTE_NONE);
+	}
+	legacy_u32 now = 1000;
+
+	/* Three finishers end a classic race, but a penalty has to pass first. */
+	room.set_game(game_of(NET_STUNTS_CLASSIC, 0));
+	start_race(&room, &store, times, &now);
+	legacy_u16 id = room.race().id;
+	now += times.countdown + 1000U;
+	room.update(now, &store);
+	room.finish(0, id, NET_OUTCOME_FINISHED, 20);
+	room.finish(1, id, NET_OUTCOME_FINISHED, 19);
+	room.finish(2, id, NET_OUTCOME_FINISHED, 60);
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_RACING && room.room().race_clock == 1000);
+	now += 2000U;
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_RESULTS && net_ranking(room.room())[0].slot == 1);
+
+	/* A time trial keeps the best lap, also of somebody who left. */
+	now += times.results;
+	room.set_game(game_of(NET_STUNTS_TIME_TRIAL, 0));
+	CHECK(room.room().player(1)->points == 0);
+	room.update(now, &store);
+	start_race(&room, &store, times, &now);
+	id = room.race().id;
+	CHECK(room.race().grid_place(4) == 0 && room.room().seconds_left == 124);
+	room.finish(0, id, NET_OUTCOME_FINISHED, 900);
+	room.finish(1, id, NET_OUTCOME_FINISHED, 800);
+	room.finish(1, id, NET_OUTCOME_FINISHED, 700);
+	room.finish(1, id, NET_OUTCOME_FINISHED, 1000);
+	room.finish(1, id, NET_OUTCOME_OUT, 0);
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_RACING && room.room().player(1)->time == 700);
+	now += times.countdown + 120000U;
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_RESULTS && net_ranking(room.room())[0].slot == 1);
+	CHECK(room.room().player(1)->points == 10 && room.room().player(0)->points == 8 &&
+		  room.room().player(2)->outcome == NET_OUTCOME_OUT);
+
+	/* A cup adds the points of its races and ends with a podium. */
+	room.set_game(game_of(NET_STUNTS_CUP, 0));
+	for (legacy_u32 race = 1; race <= NET_STUNTS_CUP_RACES; ++race) {
+		now += times.results;
+		room.update(now, &store);
+		start_race(&room, &store, times, &now);
+		CHECK(room.room().cup_race == race);
+		id = room.race().id;
+		for (legacy_u8 slot = 0; slot < 5U; ++slot) {
+			room.finish(slot, id, NET_OUTCOME_FINISHED, 100U - slot);
+		}
+		room.update(now, &store);
+		CHECK(room.room().phase == NET_PHASE_RESULTS);
+	}
+	CHECK(net_points_ranking(room.room())[0].slot == 4 && room.room().player(4)->points == 40);
+	now += times.results;
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_PODIUM);
+	now += times.podium;
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_VOTING && room.room().cup_race == 0 &&
+		  room.room().player(4)->points == 0);
+}
+
+NET_STUNTS_POSE pose_at(legacy_u32 tick)
+{
+	NET_STUNTS_POSE pose = NET_STUNTS_POSE();
+	pose.tick = tick;
+	pose.position[0] = static_cast<legacy_s32>(tick) * 1000;
+	/* Turns through zero. */
+	pose.rotation[0] = static_cast<legacy_s16>((1000U + tick * 10U) % 1024U);
+	pose.progress = tick;
+	return pose;
+}
+
+/* Packets that arrive late, out of order or never must still give a movement
+ * without jumps. */
+void test_motion()
+{
+	const legacy_u32 start = 0xFFFFF000U;
+	NetMotion motion;
+	motion.reset(20);
+	NET_STUNTS_POSE pose;
+	CHECK(!motion.sample(start, &pose));
+	std::mt19937 random(5);
+	std::vector<std::pair<legacy_u32, legacy_u32>> arrivals;
+	for (legacy_u32 tick = 0; tick < 200U; ++tick) {
+		if (random() % 20U != 0) {
+			arrivals.push_back(std::make_pair(tick * 50U + 80U + random() % 60U, tick));
+		}
+	}
+	std::sort(arrivals.begin(), arrivals.end());
+	size_t next = 0;
+	legacy_s32 previous = 0;
+	for (legacy_u32 now = 0; now < 9000U; now += 10U) {
+		for (; next < arrivals.size() && arrivals[next].first <= now; ++next) {
+			motion.add(pose_at(arrivals[next].second), start + now);
+		}
+		if (!motion.sample(start + now, &pose) || now < 1000U) {
+			previous = pose.position[0];
+			continue;
+		}
+		legacy_s32 step = pose.position[0] - previous;
+		previous = pose.position[0];
+		CHECK(step >= 0 && step <= 600);
+		legacy_s32 behind = static_cast<legacy_s32>(now) * 20 - pose.position[0];
+		CHECK(behind > 1000 && behind < 8000);
+		legacy_s32 angle = (1000 + pose.position[0] / 100) % 1024;
+		legacy_s32 difference = (pose.rotation[0] - angle + 1024 + 512) % 1024 - 512;
+		CHECK(difference >= -2 && difference <= 2);
+	}
+	CHECK(motion.progress() > 170U);
+
+	/* A car that stops sending continues a little and waits. */
+	motion.sample(start + 60000U, &pose);
+	CHECK(pose.position[0] <= 199000 + 5000);
+
+	/* A car that returns to the track does not travel there. */
+	motion.reset(20);
+	motion.add(pose_at(0), start);
+	NET_STUNTS_POSE moved = pose_at(1);
+	moved.life = 1;
+	moved.position[0] = 900000;
+	motion.add(moved, start + 50U);
+	for (legacy_u32 now = 0; now < 500U; now += 10U) {
+		motion.sample(start + now, &pose);
+		CHECK(pose.position[0] == 0 || pose.position[0] == 900000);
+	}
 }
 
 /* A whole race between two players who lack each other's files. */
@@ -496,31 +686,72 @@ void test_race()
 	CHECK(host.open(options_for(NET_MODE_HOST, "Host"), &error));
 	CHECK(client.open(options_for(NET_MODE_CLIENT, "Client"), &error));
 	Sessions both = {&host, &client};
+	/* Each game says that its car is on the grid when the track is open. */
+	auto on_grid = [&]() {
+		host.wait_on_grid();
+		client.wait_on_grid();
+		return client.view().phase == NET_PHASE_RACING;
+	};
 	CHECK(run_until(both, [&]() { return client.view().phase == NET_PHASE_VOTING; }));
 	host.vote(0);
 	client.vote(NET_VOTE_RANDOM);
-	CHECK(run_until(both, [&]() { return client.view().phase == NET_PHASE_RACING; }, 20000U));
+	CHECK(run_until(both, on_grid, 20000U));
 	legacy_u16 id = client.race().id;
 	CHECK(client.race().track == track && client.race().rules == 3 &&
 		  client.race().frame_rate == 20);
 	CHECK(client.store().find(track) && *client.store().find(track) == track_bytes);
 	CHECK(host.store().find(car_file) && *host.store().find(car_file) == car_bytes);
 	CHECK(host.racing(id) && client.racing(id) && !client.racing(id + 1U));
-	host.finish_race(id, false, 0);
-	client.finish_race(id, true, 1234);
-	CHECK(!host.racing(id) && !client.racing(id));
+	legacy_s32 host_clock = 0;
+	legacy_s32 client_clock = 0;
+	CHECK(host.race_clock(&host_clock) && client.race_clock(&client_clock));
+	CHECK(host_clock < 0 && host_clock > -5000 && abs(host_clock - client_clock) < 100);
+
+	/* Each one sees the other, and somebody who arrives now sees both. */
+	NetSession late("test-net-late");
+	CHECK(late.open(options_for(NET_MODE_CLIENT, "Late"), &error));
+	Sessions three = {&host, &client, &late};
+	NET_STUNTS_POSE seen[4];
+	legacy_u32 tick = 0;
+	CHECK(run_until(
+		three,
+		[&]() {
+			++tick;
+			host.send_pose(0, pose_at(tick));
+			client.send_pose(1, pose_at(tick + 1000U));
+			/* Nobody else moves this car. */
+			legacy_u32 now = enet_time_get();
+			return late.showing(id) && host.pose(1, now, &seen[0]) &&
+				   client.pose(0, now, &seen[1]) && late.pose(0, now, &seen[2]) &&
+				   late.pose(1, now, &seen[3]);
+		},
+		20000U));
+	CHECK(seen[0].position[0] >= 1000000 && seen[1].position[0] < 1000000 &&
+		  seen[2].position[0] < 1000000 && seen[3].position[0] >= 1000000);
+	CHECK(!late.racing(id) && late.store().find(track) && late.store().find(car_file));
+	CHECK(late.ranking().size() == 2 && late.ranking()[0].slot == 1);
+
+	/* Closing the race keeps the player in the room, able to come back. */
+	host.leave_race();
+	CHECK(!host.showing(id) && !host.racing(id) && host.can_watch());
+	host.watch_race();
+	CHECK(host.showing(id) && !host.racing(id));
+	CHECK(run_until(three, [&]() { return late.view().player(0)->outcome == NET_OUTCOME_OUT; }));
+	late.close();
+	client.finish_race(1, true, 1234);
+	CHECK(client.showing(id) && !client.racing(id));
 	CHECK(run_until(both, [&]() { return client.view().phase == NET_PHASE_RESULTS; }));
 	CHECK(net_ranking(client.view())[0].name == "Client" &&
 		  net_ranking(client.view())[0].time == 1234 && client.view().player(1)->points == 10);
 	CHECK(run_until(both, [&]() {
-		return client.view().phase == NET_PHASE_VOTING &&
+		return client.view().phase == NET_PHASE_VOTING && client.players().size() == 2U &&
 			   client.view().player(1)->vote == NET_VOTE_NONE;
 	}));
 
 	/* The second race needs no transfer, and losing a player ends it. */
 	host.vote(0);
 	client.vote(0);
-	CHECK(run_until(both, [&]() { return client.view().phase == NET_PHASE_RACING; }));
+	CHECK(run_until(both, on_grid));
 	CHECK(client.race().id == id + 1U);
 	host.close();
 	CHECK(run_until(both, [&]() { return !client.racing(client.race().id); }));
@@ -574,7 +805,9 @@ int main()
 	}
 	test_files();
 	test_room_rules();
-	test_test_drivers();
+	test_motion();
+	test_bots();
+	test_modes();
 	test_room();
 	test_race();
 	const legacy_u8 garbage[] = {0xFF, 0, 1, 2};

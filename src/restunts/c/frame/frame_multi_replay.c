@@ -6,7 +6,9 @@
 #include "../hires/shape3d_car_ground.h"
 #include "../hires/shape3d_mesh.h"
 #ifdef RESTUNTS_ONLINE
+#include "../hires/frame_interpolation.h"
 #include "../online_cars.h"
+#include "../online_state.h"
 #endif
 
 struct FRAME_REPLAY_MODEL {
@@ -67,10 +69,41 @@ static const struct MULTI_REPLAY_CAR *frame_multi_replay_car(size_t index)
 {
 #ifdef RESTUNTS_ONLINE
 	if (!multi_replay_is_active()) {
-		return &online_cars.cars[index].pose;
+		return interpolating ? &interpolated_cars[index] : &online_cars.cars[index].pose;
 	}
 #endif
 	return interpolating ? &interpolated_cars[index] : multi_replay_car(index);
+}
+
+#ifdef RESTUNTS_ONLINE
+void frame_online_begin_interpolation(legacy_u32 fraction)
+{
+	for (size_t index = 0; index < render_car_count; index++) {
+		const struct ONLINE_CAR *car = &online_cars.cars[index];
+		interpolated_cars[index] = car->pose;
+		frame_hires_interpolate_car(&interpolated_cars[index].state, &car->pose.state,
+									&car->previous, fraction);
+	}
+	interpolating = 1;
+}
+
+const struct MULTI_REPLAY_CAR *frame_online_car(size_t index)
+{
+	return frame_multi_replay_car(index);
+}
+#endif
+
+/* A car that left the track, or whose driver's seat is the point of view. */
+static legacy_s16 frame_multi_replay_hidden(size_t index)
+{
+#ifdef RESTUNTS_ONLINE
+	if (!multi_replay_is_active()) {
+		return online_cars.cars[index].hidden != 0 ||
+			   (online_state.watching != 0 && cameramode == CAMERA_MODE_COCKPIT &&
+				index == online_state.watched);
+	}
+#endif
+	return cameramode == CAMERA_MODE_COCKPIT && index == multi_replay_target_index();
 }
 
 legacy_s16 frame_multi_replay_has_cars(void)
@@ -120,7 +153,9 @@ static struct FRAME_REPLAY_MODEL *frame_multi_replay_load_model(const legacy_s8 
 	}
 	memcpy(model->id, id, REPLAY_CAR_ID_SIZE);
 	model->track_object.ss_shapePtr = &model->shapes.wheel;
-	model->track_object.ss_loShapePtr = &model->shapes.low;
+	/* Far cars use car2, as the player's car does. Car0 is the one of the car
+	 * menu, about twenty times larger. */
+	model->track_object.ss_loShapePtr = &model->shapes.high;
 	const struct SHAPE3D *meshes[HIRES_MESH_CAR_SHAPE_COUNT] = {
 		&model->shapes.low, &model->shapes.wheel, &model->shapes.high};
 	hires_shape3d_load_replay_car_meshes(model_count, id, meshes);
@@ -184,8 +219,7 @@ void frame_multi_replay_place_cars(const struct FRAME_TILE_SELECTION *tiles)
 		render->placement.explosion_visible = 0;
 		const struct MULTI_REPLAY_CAR *car = render->car;
 		if (car == NULL || car->state.car_crashBmpFlag == CRASH_EVENT_WATER ||
-			(multi_replay_is_active() && cameramode == CAMERA_MODE_COCKPIT &&
-			 index == multi_replay_target_index())) {
+			frame_multi_replay_hidden(index)) {
 			continue;
 		}
 		render->placement.depth_adjustment = frame_find_car_wheel(
@@ -329,6 +363,11 @@ void frame_multi_replay_add_shadows(const struct FRAME_CAMERA *camera)
 {
 	for (size_t index = 0; index < render_car_count; index++) {
 		const struct MULTI_REPLAY_CAR *car = frame_multi_replay_car(index);
+#ifdef RESTUNTS_ONLINE
+		if (!multi_replay_is_active() && online_cars.cars[index].hidden != 0) {
+			continue;
+		}
+#endif
 		frame_hires_add_car_shadow(&car->state, &car->simd, &camera->position,
 								   &render_cars[index].model->shapes.wheel);
 	}

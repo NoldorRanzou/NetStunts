@@ -12,11 +12,46 @@ const legacy_char NAME[] = "name";
 const legacy_char ROOM[] = "room";
 const legacy_char PORT[] = "port";
 const legacy_char ADDRESS[] = "address";
-const legacy_char TEST_CARS[] = "test-cars";
-const legacy_char ENABLED[] = "1";
-const legacy_char DISABLED[] = "0";
+const legacy_u8 USUAL_LAPS = 3U;
+const legacy_u8 USUAL_MINUTES = 5U;
+
+/* The numbers of the game, with the values that each one can have. */
+struct GameNumber {
+	const legacy_char *key;
+	legacy_u8 NET_STUNTS_GAME::*field;
+	legacy_u32 least;
+	legacy_u32 most;
+};
+const GameNumber GAME_NUMBERS[] = {
+	{"mode", &NET_STUNTS_GAME::mode, 0, NET_STUNTS_MODE_COUNT - 1U},
+	{"collisions", &NET_STUNTS_GAME::collisions, 0, 1U},
+	{"laps", &NET_STUNTS_GAME::laps, 1U, NET_STUNTS_MAX_LAPS},
+	{"minutes", &NET_STUNTS_GAME::minutes, 1U, NET_STUNTS_MAX_MINUTES},
+	{"bots", &NET_STUNTS_GAME::bots, 0, NET_STUNTS_MAX_BOTS},
+};
+const size_t GAME_NUMBER_COUNT = sizeof(GAME_NUMBERS) / sizeof(GAME_NUMBERS[0]);
+
+void read_game_number(const std::string &key, const std::string &value, NET_STUNTS_GAME *game)
+{
+	for (size_t index = 0; index < GAME_NUMBER_COUNT; ++index) {
+		const GameNumber &number = GAME_NUMBERS[index];
+		legacy_u32 parsed;
+		if (key == number.key && std::istringstream(value) >> parsed && parsed >= number.least &&
+			parsed <= number.most) {
+			game->*number.field = static_cast<legacy_u8>(parsed);
+		}
+	}
+}
 
 } // namespace
+
+NetSettings::NetSettings() : game()
+{
+	game.mode = NET_STUNTS_CLASSIC;
+	game.collisions = 1U;
+	game.laps = USUAL_LAPS;
+	game.minutes = USUAL_MINUTES;
+}
 
 NetSettings net_settings_load()
 {
@@ -42,8 +77,8 @@ NetSettings net_settings_load()
 		} else if (key == ADDRESS) {
 			/* Longer than the texts that travel. */
 			settings.address = line.substr(separator + 1U, NET_SETTINGS_ADDRESS_LENGTH);
-		} else if (key == TEST_CARS) {
-			settings.test_drivers = value == ENABLED;
+		} else {
+			read_game_number(key, value, &settings.game);
 		}
 	}
 	return settings;
@@ -55,6 +90,9 @@ void net_settings_save(const NetSettings &settings)
 	file << NAME << '=' << settings.name << '\n'
 		 << ROOM << '=' << settings.room << '\n'
 		 << PORT << '=' << settings.port << '\n'
-		 << ADDRESS << '=' << settings.address << '\n'
-		 << TEST_CARS << '=' << (settings.test_drivers ? ENABLED : DISABLED) << '\n';
+		 << ADDRESS << '=' << settings.address << '\n';
+	for (size_t index = 0; index < GAME_NUMBER_COUNT; ++index) {
+		legacy_u32 value = settings.game.*GAME_NUMBERS[index].field;
+		file << GAME_NUMBERS[index].key << '=' << value << '\n';
+	}
 }
