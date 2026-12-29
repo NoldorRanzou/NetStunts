@@ -54,7 +54,8 @@ void online_data_explain(void)
 	legacy_int button = ONLINE_DATA_CLOSE;
 	legacy_char *url = NULL;
 	if (SDL_ShowMessageBox(&box, &button) && button == ONLINE_DATA_OPEN &&
-		SDL_CreateDirectory(directory) && SDL_asprintf(&url, "file:///%s", directory) >= 0) {
+		SDL_CreateDirectory(directory) &&
+		SDL_asprintf(&url, "file://%s%s", directory[0] == '/' ? "" : "/", directory) >= 0) {
 		SDL_OpenURL(url);
 		SDL_free(url);
 	}

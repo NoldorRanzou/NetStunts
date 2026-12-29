@@ -212,6 +212,12 @@ original Stunts, which each player copies to the directory `stunts` of the packa
 The programs look there if the current directory does not have them, and explain it
 if they are missing.
 
+`.github/workflows/linux.yml` makes the packages for Linux, `NetStunts-VERSION-linux-x86_64.tar.gz`
+and `NetStunts-Server-VERSION-linux-x86_64.tar.gz`, with `tools/make_release_linux.sh`, and checks
+them with `tools/test_linux.sh`. It runs with each tag that starts with `v`, or from the
+**Actions** page of the repository. They need glibc 2.31 or later. There are no automatic
+updates in Linux.
+
 ## NukemNet
 
 Copy `nukemnet/netstunts.js` to the `user/gamedefs` directory of NukemNet, and

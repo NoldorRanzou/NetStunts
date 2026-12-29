@@ -327,10 +327,13 @@ bool draw_options(legacy_f32)
 	ImGui::Checkbox("Keep my races, to watch them again", &screen_settings().record);
 	ImGui::Checkbox("Open the port of my rooms in the router (UPnP)",
 					&screen_settings().open_port);
+#ifdef _WIN32
+	/* Only the version for Windows can install them. */
 	bool *updates = &screen_settings().updates;
 	if (ImGui::Checkbox("Install new versions automatically", updates)) {
 		net_update_set_enabled(*updates);
 	}
+#endif
 	return false;
 }
 

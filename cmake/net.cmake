@@ -84,9 +84,7 @@ target_compile_options(restunts_lobby PRIVATE -fsigned-char -Wall -Wextra)
 set_target_properties(restunts_imgui restunts_lobby PROPERTIES
     CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)
 
-if(WIN32)
-    set_target_properties(restunts PROPERTIES OUTPUT_NAME NetStunts)
-endif()
+set_target_properties(restunts PROPERTIES OUTPUT_NAME NetStunts)
 set(online_directory ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3)
 target_sources(restunts PRIVATE ${online_directory}/online.c ${online_directory}/online_bots.c
     ${online_directory}/online_chat.c ${online_directory}/online_colors.c

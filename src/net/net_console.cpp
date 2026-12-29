@@ -8,6 +8,7 @@
 #include <windows.h>
 #else
 #include <poll.h>
+#include <signal.h>
 #include <unistd.h>
 #endif
 
@@ -57,6 +58,15 @@ unsigned __stdcall read_lines(void *)
 #else
 std::string pending;
 bool ended;
+volatile sig_atomic_t asked_to_close;
+
+/* Closing the terminal or stopping the service is the same as the command to
+ * close. A second signal ends the program at once. */
+void on_signal(legacy_int number)
+{
+	asked_to_close = 1;
+	signal(number, SIG_DFL);
+}
 #endif
 
 } // namespace
@@ -94,10 +104,18 @@ bool net_console_read(std::string *line)
 
 void net_console_open()
 {
+	signal(SIGINT, on_signal);
+	signal(SIGTERM, on_signal);
+	signal(SIGHUP, on_signal);
 }
 
 bool net_console_read(std::string *line)
 {
+	if (asked_to_close != 0) {
+		asked_to_close = 0;
+		*line = "QUIT";
+		return true;
+	}
 	struct pollfd input = {STDIN_FILENO, POLLIN, 0};
 	while (!ended && poll(&input, 1, 0) > 0) {
 		legacy_char text[LINE_SIZE];
