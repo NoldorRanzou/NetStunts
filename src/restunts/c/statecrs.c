@@ -291,7 +291,7 @@ void update_crash_state(legacy_s16 crash_event, legacy_s16 car_index)
 			}
 			break;
 
-		case CRASH_EVENT_FINISH:
+		case CRASH_EVENT_FINISH: {
 #if defined(RESTUNTS_SDL3) && (!defined(RESTUNTS_HEADLESS) || defined(RESTUNTS_EXTENDED_REPLAY))
 			legacy_s16 finish_allowed = extended_checkpoint_finish_allowed(car_index);
 #ifdef RESTUNTS_ONLINE
@@ -325,6 +325,7 @@ void update_crash_state(legacy_s16 crash_event, legacy_s16 car_index)
 #endif
 			}
 			break;
+		}
 
 		case CRASH_EVENT_EXIT:
 			state.game_frame_in_sec = CRASH_EXIT_TIMING_VALUE;

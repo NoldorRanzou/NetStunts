@@ -29,7 +29,7 @@
 #define RACE_MS_PER_SECOND 1000
 /* The keys of a recorded race move this far, and to its beginning. */
 #define RACE_SEEK_MS 10000
-#define RACE_SEEK_START_MS (-LEGACY_S32_MAX)
+#define RACE_SEEK_START_MS (-(legacy_s32)LEGACY_S32_MAX)
 
 enum RACE_CHANGE { RACE_CHANGE_NONE, RACE_CHANGE_RETRY, RACE_CHANGE_RETURN, RACE_CHANGE_WATCH };
 

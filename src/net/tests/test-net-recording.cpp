@@ -95,7 +95,7 @@ void test_moving(const NetRecording &recording)
 	CHECK(session.race_clock(&clock) && clock == 5000 - COUNTDOWN_MS);
 	legacy_s32 earlier = car_place(session);
 	CHECK(earlier > 4000 * CAR_SPEED && earlier <= 5000 * CAR_SPEED);
-	session.seek_replay(-LEGACY_S32_MAX);
+	session.seek_replay(-static_cast<legacy_s32>(LEGACY_S32_MAX));
 	CHECK(session.replay_state(&state) && state.position == 0 && state.speed == 100U);
 	session.change_replay_speed(1);
 	CHECK(session.replay_state(&state) && state.speed == 200U);

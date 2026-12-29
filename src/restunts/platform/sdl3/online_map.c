@@ -110,7 +110,7 @@ void online_map_begin(void)
 {
 	SDL_zero(online_map);
 	map_left = map_bottom = LEGACY_S32_MAX;
-	map_right = map_top = -LEGACY_S32_MAX;
+	map_right = map_top = -(legacy_s32)LEGACY_S32_MAX;
 	for (legacy_s16 piece = 0; piece < track_pieces_counter; piece++) {
 		(void)map_visit_piece(piece, map_measure);
 	}

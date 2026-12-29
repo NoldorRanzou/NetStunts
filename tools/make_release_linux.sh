@@ -21,7 +21,7 @@ server=NetStunts-Server-$version-linux-x86_64
 
 cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DRESTUNTS_BUILD_TESTS=OFF \
 	-DRESTUNTS_BUILD_LAUNCHER=OFF "-DNETSTUNTS_REPOSITORY=$repository"
-cmake --build "$build"
+cmake --build "$build" -- -k 0
 
 rm -rf "${release:?}/all" "${release:?}/$game" "${release:?}/$server"
 mkdir -p "$release/$game"
