@@ -6,7 +6,6 @@
 module.exports = function () {
 
     const multi = ['multiplayer'];
-    const multiAndSingle = ['multiplayer', 'singleplayer'];
 
     // Rules of the room. Only the host chooses them, and NetStunts sends them to the others. Those left
     // empty use what the host has in its own online screen.
@@ -17,6 +16,8 @@ module.exports = function () {
     const choice = (order, command, label, description, on, off) => rule(order, label, description,
         {type: 'choice', value: c => ['-command', `${command} ${c.value}`],
             choices: [{label: on, value: 'ON'}, {label: off, value: 'OFF'}]});
+    // A chosen file travels as the name of the track, which the host looks for among its own
+    const trackName = value => String(value || '').replace(/^.*[\\/]/, '').replace(/\.(trk|cstrk)$/i, '');
     const onlyDedicated = {dependsOn: {params: 'dedicated', show: c => !!c?.ParamEl?.dedicated}};
 
     const modeRules = {
@@ -69,8 +70,19 @@ module.exports = function () {
                 bots: number(21, 'BOTS', 'Bots', 0, 7, 'Computer cars, which leave their place to the players who enter'),
                 ...(mode === 'TIMETRIAL' ? {} : {
                     collisions: choice(22, 'COLLISIONS', 'Collisions', 'The cars push each other', 'On', 'Off')}),
-                trackvote: choice(23, 'TRACKVOTE', 'Tracks', 'Who chooses the track of each race', 'The players vote', 'The host chooses'),
-                public: choice(24, 'LIST', 'Public Room', 'The room also appears in the list of rooms of NetStunts', 'On', 'Off'),
+                trackvote: choice(23, 'TRACKVOTE', 'Tracks', 'Who chooses the track of each race. A dedicated server goes on with the next one of its list',
+                    'The players vote', 'The host chooses'),
+                track: rule(24, 'First Track', 'The first race is on this track, without a vote. It must be in the folder of the game', {type: 'file',
+                    props: {filters: [{name: 'Tracks', extensions: ['trk', 'cstrk']}]},
+                    value: c => trackName(c.value) ? ['-track', trackName(c.value)] : []}),
+                // Everybody in the NukemNet room receives it, so they enter without writing it
+                password: {order: 25, modeSupport: multi, type: 'text', for: 'shared', optional: true, label: 'Password',
+                    description: 'Only for who comes from the list of rooms or by address: the players of this NukemNet room enter without writing it',
+                    value: c => c.value ? ['-password', String(c.value)] : []},
+                public: choice(26, 'LIST', 'Public Room', 'The room also appears in the list of rooms of NetStunts', 'On', 'Off'),
+                votes: choice(27, 'VOTES', 'Votes', 'The players may vote with commands in the chat, to kick somebody or change the game. !help shows them', 'On', 'Off'),
+                maxspec: number(28, 'MAXSPEC', 'Max Spectators', 0, 8, 'How many people can watch at the same time'),
+                maxping: {...number(29, 'MAXPING', 'Max Ping', 0, 1000, 'Slower connections must leave (0 = no limit)'), delta: 50},
             },
             tips: {html: 'Point NukemNet to the folder that has NetStunts.exe and the files of the original Stunts. The host sends the tracks and cars that others do not have.'},
         };

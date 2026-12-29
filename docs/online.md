@@ -152,7 +152,7 @@ publishes must match. If anything fails, the previous files return.
 
 Copy `nukemnet/netstunts.js` to the `user/gamedefs` directory of NukemNet, and
 choose the directory with `NetStunts.exe` there. It offers the four games, with
-their options, and a dedicated server.
+the same options of the host as the game, and a dedicated server.
 
 ## The room
 
