@@ -7,8 +7,9 @@ struct CARSTATE;
 struct SIMD;
 struct VECTOR;
 
-#define ONLINE_HUD_TEXT_SIZE 80U
-#define ONLINE_HUD_SIDE_LINES 3U
+#define ONLINE_HUD_TEXT_SIZE 120U
+/* Enough for all the cars below the clock, for somebody who only watches. */
+#define ONLINE_HUD_SIDE_LINES 10U
 #define ONLINE_HUD_NOTICES 3U
 
 /* What the race and the menus need to know about the online mode. The game
@@ -20,6 +21,8 @@ struct ONLINE_STATE {
 	legacy_u8 stop;
 	/* Place of this player at the start, from 0 to 7. */
 	legacy_u8 grid_place;
+	/* Nonzero while nobody can see the race, so it does not have to be drawn. */
+	legacy_u8 hidden;
 	/* Nonzero when the program starts directly inside a room. */
 	legacy_u8 starts_in_room;
 	/* Nonzero until all the players start together: the cars do not move. */
@@ -34,6 +37,8 @@ struct ONLINE_STATE {
 	/* Shows the online screens until the player goes back to the main menu.
 	 * NULL if this program has no online mode. */
 	void (*run_menu)(void);
+	/* The main menu calls this while it waits for the player. */
+	void (*idle)(void);
 	/* The race calls these only while racing is set. This one before each frame,
 	 * where the state of the game can be replaced. */
 	void (*update)(void);
@@ -56,6 +61,8 @@ struct ONLINE_HUD {
 	legacy_s8 subtitle[ONLINE_HUD_TEXT_SIZE];
 	legacy_s8 left[ONLINE_HUD_SIDE_LINES][ONLINE_HUD_TEXT_SIZE];
 	legacy_s8 right[ONLINE_HUD_SIDE_LINES][ONLINE_HUD_TEXT_SIZE];
+	/* What the player is writing to the room. */
+	legacy_s8 input[ONLINE_HUD_TEXT_SIZE];
 	/* What happened in the race, the newest one at the end. */
 	legacy_s8 notices[ONLINE_HUD_NOTICES][ONLINE_HUD_TEXT_SIZE];
 };

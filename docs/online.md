@@ -3,14 +3,37 @@
 The online mode is under construction. In this version, up to 8 copies of the
 game on Windows, Linux or macOS share a room, vote for a track and race on it.
 Everybody sees the cars of the others move, with their own model, color and
-name. Bots can fill the free places.
+name. Bots can fill the free places. A dedicated server can keep a room open,
+and a public list shows the rooms.
 
 ## The online screen
 
-The **Online** sign of the main menu opens a screen to create a room or to join
-one with its address and port. It works with the mouse or with the arrows, Space
-and Enter. The name and the other fields are kept in `online.cfg`, inside the
+The **Online** sign of the main menu opens a screen with the list of rooms, and
+others to create a room, to join one with its address and port, and to change the
+options. It works with the mouse, with the arrows, Space and Enter, or with a
+controller. The name and the other fields are kept in `online.cfg`, inside the
 game data. Leaving a room returns to this screen, and from there to the menu.
+
+The host decides who chooses the tracks: the players, with a vote, or the host,
+from the list of the room. A room can have a password.
+
+**Y** writes to the room, there and during a race. Everybody reads it, and the
+console of the server too.
+
+## Controllers
+
+The game already works with Xbox controllers (XInput), PlayStation ones and
+others, see [the SDL3 port](sdl3.md). The online screens add these buttons:
+
+| Button | Action |
+| --- | --- |
+| D-pad or left stick | Move |
+| A | Choose. In a text, opens a keyboard on the screen |
+| B | Back |
+| LB, RB | Change the tab. While watching a race, change the car |
+| Y | In a room, change the car to drive |
+| Start | In a room, ready. In the keyboard, done |
+| X | In the keyboard, erase |
 
 **Play alone against bots** opens a room with 7 bots. In any room, the host
 chooses the game and how many bots there are.
@@ -32,7 +55,8 @@ it was driving well, and cannot be hit for 3 seconds. **R** does the same for a
 car that is stuck, in Laps and Cup.
 
 Who finishes, is out or enters during a race watches the others. **T** and
-**Shift+T** choose the car, and the camera keys of the game work as usual.
+**Shift+T** choose the car, and the camera keys of the game work as usual. **V**
+turns on a camera that looks for the best action on its own, and turns it off.
 
 Bots use the opponents and the cars of the original game, and the computer of
 the host drives them. A bot leaves when a player needs its place and returns
@@ -48,6 +72,13 @@ These options open a room without going through the menu.
 | `-connect ADDRESS:PORT` | Enter a room, for example `-connect 192.168.1.10:27001`. |
 | `-name NAME` | Your name in the room, up to 24 characters. |
 | `-room NAME` | Name of the room you create. Needs `-host`. |
+| `-password TEXT` | Password of the room you create or enter. |
+| `-track NAME` | Track of the first race. Needs `-host`. |
+| `-command TEXT` | Run a command of the server when the room opens. It can appear several times. Needs `-host`. |
+| `-spectate` | Enter a room only to watch. |
+| `-dedicated PORT` | Create a room without a player, see below. |
+| `-video 1`, `-audio 1` | A dedicated server with a window, and with sound. |
+| `-nukemnet` | The room comes from NukemNet. |
 
 `--data-dir DIR` must still come first. Names keep plain ASCII characters; other
 letters become `?`. The window title shows the state of the room, and the
@@ -58,12 +89,77 @@ room is full or uses another version of the game.
 
 To play from another network, the host must forward the UDP port in the router.
 
+## Dedicated server
+
+`NetStunts-Server.exe` opens a room where nobody plays, and stays open. It needs
+the same game data as the game: run it in that directory, or use `--data-dir`.
+
+```sh
+NetStunts-Server.exe -dedicated 27001 -room "My server"
+NetStunts-Server.exe -dedicated 27001 -room "My server" -video 1 -audio 1
+```
+
+The first one has no window or sound. The second one shows the races with an
+automatic camera and the positions of all the cars, for example to stream them.
+
+The console shows the chat and what happens: who enters or leaves, votes, tracks,
+leaders, crashes and results. It also reads commands. `HELP` explains them all.
+
+| Commands | Use |
+| --- | --- |
+| `STATUS`, `PLAYERS`, `TRACKS` | What there is |
+| `SAY` | Write to everybody |
+| `KICK`, `BAN`, `UNBAN`, `BANLIST` | Take people out, or let them return |
+| `MODE`, `LAPS`, `TIMELIMIT`, `COLLISIONS`, `BOTS` | The game |
+| `TRACK`, `TRACKVOTE`, `START`, `ENDRACE` | The next race and the current one |
+| `VOTES` | The players can vote for some of these, with `!help` in the chat |
+| `MAXPING`, `MAXSPEC`, `PASSWORD`, `ROOM`, `LIST` | The room |
+| `SHOW`, `HIDE`, `SOUND`, `CAMERA` | The window, if it has one |
+| `UPDATES`, `CONFIG RELOAD`, `QUIT` | The program |
+
+The same commands, one in each line, can be in `server.cfg`, which the server
+creates in the game data. They run when it opens. `server.log` keeps the console,
+and `bans.txt` the addresses that cannot enter.
+
+## List of rooms
+
+`NetStunts-Master.exe` keeps the list, on UDP port 27000 or the one of `-port`.
+Each public room writes to it every 10 seconds, and disappears when it stops. The
+games ask it for the list, and measure the ping of each room themselves. It needs
+no game data, and `master.log` keeps what happens.
+
+The address is `master` in `online.cfg`. Without that line it is
+`bdbros.ddns.net`. A room that is not reachable from outside, because its port is
+not forwarded, can appear in the list but nobody can enter.
+
+## Updates
+
+On Windows, the game and the server look for a newer version when they start, and
+the server also every 6 hours. The game installs it in the menus, never inside a
+room, and opens again. The server waits until it has been empty for 30 seconds.
+**Install new versions automatically** in the options, or `UPDATES OFF` in the
+server, turns this off.
+
+The packages come from the releases of a GitHub repository, which must be public.
+A build only looks for them if it has `-DNETSTUNTS_REPOSITORY=owner/name`. The tag
+is `v` and the version in `cmake/net.cmake`, and the packages are
+`NetStunts-VERSION-win64.zip` and `NetStunts-Server-VERSION-win64.zip`. Each one
+has a single directory with the name of the file, and the programs inside. The
+second one is for directories without `NetStunts.exe`. The SHA-256 that GitHub
+publishes must match. If anything fails, the previous files return.
+
+## NukemNet
+
+Copy `nukemnet/netstunts.js` to the `user/gamedefs` directory of NukemNet, and
+choose the directory with `NetStunts.exe` there. It offers the four games, with
+their options, and a dedicated server.
+
 ## The room
 
 | Phase | What happens | Time |
 | --- | --- | --- |
 | Waiting | The room needs two players, or bots. | |
-| Vote | Choose a car and one of three tracks, or Random. | 30 s, or 3 s after the last vote |
+| Vote | Choose a car and one of three tracks, or Random. If the host chooses the track, there is no vote. | 30 s, or 3 s after the last vote |
 | Draw | One vote is drawn, so more votes mean more chances. | 6 s |
 | Loading | Missing files arrive. Who is not ready stays out of this race. | up to 60 s |
 | Race | Everybody drives. Escape gives up. | 60 s after the first finisher, 9 min in all. A time trial lasts what the host chose |
@@ -106,9 +202,19 @@ cannot be loaded.
 | `net_files.*` | Which files may travel, and where they are kept |
 | `net_transfer.*` | Files in blocks between two computers |
 | `net_session.*` | Connections of host and clients, over ENet |
-| `net_lobby.*` | Online screen and screen of the room, with Dear ImGui |
+| `net_session_host.cpp` | What only the host does with them |
+| `net_events.*` | What happens in the room, as text |
+| `net_commands.*`, `net_votes.*` | Commands of the host, and votes of the players |
+| `net_console.*` | Console of the dedicated server, and its log |
+| `net_bans.*` | Addresses that cannot enter |
+| `net_rooms.*` | Messages of the list of rooms |
+| `net_announcer.*`, `net_browser.*` | A room that appears in the list, and a game that asks for it |
+| `net_master.*`, `src/master/main.cpp` | The program with the list |
+| `net_release.*`, `net_update.*` | Which version is the latest, and its installation |
+| `net_menu.cpp`, `net_lobby.*` | Online screen, and screen of the room, with Dear ImGui |
+| `net_screen.*` | Style, keyboard and controller of both |
 | `net_settings.*` | What the online screen remembers |
-| `tests/test-net.cpp` | Test with real local connections and a full race |
+| `tests/` | Tests with real local connections, a full race and a list of rooms |
 
 The race itself is in `src/restunts/platform/sdl3/`:
 
@@ -118,6 +224,9 @@ The race itself is in `src/restunts/platform/sdl3/`:
 | `online_rivals.c` | Cars of the others, and collisions with them |
 | `online_bots.c` | Bots, which borrow the opponent of the original game |
 | `online_route.c` | How far a car is, and safe places of the track |
+| `online_chat.c` | Writing during a race |
+| `online_director.c` | Automatic camera |
+| `online_server.c` | Dedicated server |
 | `online_hud.c` | Texts over the race, drawn by `frame/frame_online_status.c` |
 
 The physics of the original game only moves the car of the player. The bots use
@@ -136,6 +245,6 @@ lobby and the files. `sdl3_platform_pump` calls the module, so messages also arr
 inside menus and races.
 
 ```sh
-cmake --build out/windows --target restunts test-net
+cmake --build out/windows --target restunts restunts_server restunts_master test-net
 ctest --test-dir out/windows -R "^net$" --output-on-failure
 ```

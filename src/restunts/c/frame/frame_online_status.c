@@ -9,11 +9,22 @@
 #define ONLINE_STATUS_SUBTITLE_Y 15
 #define ONLINE_STATUS_NOTICES_Y 25
 #define ONLINE_STATUS_TITLE_Y 58
+#define ONLINE_STATUS_INPUT_Y 70
 #define ONLINE_STATUS_LINE_HEIGHT 9
 #define ONLINE_STATUS_MARGIN 6
 #define ONLINE_STATUS_SCREEN_WIDTH 320
 
 enum ONLINE_STATUS_ALIGNMENT { ONLINE_STATUS_LEFT, ONLINE_STATUS_CENTER, ONLINE_STATUS_RIGHT };
+
+/* A long line shows its end, where the player is writing. */
+static const legacy_s8 *frame_online_visible_input(void)
+{
+	legacy_s8 *text = online_hud.input;
+	while (font_text_width(text) > ONLINE_STATUS_SCREEN_WIDTH - 2 * ONLINE_STATUS_MARGIN) {
+		text++;
+	}
+	return text;
+}
 
 static void frame_online_draw_text(const legacy_s8 *source, legacy_s16 y,
 								   enum ONLINE_STATUS_ALIGNMENT alignment)
@@ -22,9 +33,9 @@ static void frame_online_draw_text(const legacy_s8 *source, legacy_s16 y,
 		return;
 	}
 	legacy_s8 text[ONLINE_HUD_TEXT_SIZE];
-	memcpy(text, source, sizeof(text));
+	size_t length = strlen(source);
+	memcpy(text, source, length + 1U);
 	/* Long names must not reach outside the screen. */
-	size_t length = strlen(text);
 	while (font_text_width(text) > ONLINE_STATUS_SCREEN_WIDTH - 2 * ONLINE_STATUS_MARGIN) {
 		text[--length] = 0;
 	}
@@ -59,4 +70,6 @@ void frame_online_draw_status(void)
 			ONLINE_STATUS_CENTER);
 	}
 	frame_online_draw_text(online_hud.title, ONLINE_STATUS_TITLE_Y, ONLINE_STATUS_CENTER);
+	frame_online_draw_text(frame_online_visible_input(), ONLINE_STATUS_INPUT_Y,
+						   ONLINE_STATUS_CENTER);
 }

@@ -31,18 +31,48 @@ bool parse_port(const std::string &text, legacy_u16 *port)
 	return true;
 }
 
+/* Without the folder. */
+std::string file_name(const std::string &path)
+{
+	size_t separator = path.find_last_of("/\\");
+	return separator == std::string::npos ? path : path.substr(separator + 1U);
+}
+
+bool is_online_option(const std::string &option)
+{
+	static const legacy_char *const options[] = {"-host",  "-dedicated", "-connect", "-name",
+												 "-room",  "-track",	 "-password", "-video",
+												 "-audio", "-command"};
+	for (size_t index = 0; index < sizeof(options) / sizeof(options[0]); ++index) {
+		if (option == options[index]) {
+			return true;
+		}
+	}
+	return false;
+}
+
 bool apply_option(const std::string &option, const std::string &value, NetOptions *options,
 				  std::string *error)
 {
-	if (option == "-host" || option == "-connect") {
-		if (options->mode != NET_MODE_OFFLINE) {
-			*error = "Use only one -host or -connect option.";
+	if (option == "-host" || option == "-dedicated" || option == "-connect") {
+		/* A dedicated server can also say that it is a host, in the same port. */
+		NetMode wanted = option == "-connect" ? NET_MODE_CLIENT : NET_MODE_HOST;
+		if (options->mode != NET_MODE_OFFLINE &&
+			(options->mode != wanted || option == "-connect")) {
+			*error = "Use only one -host, -dedicated or -connect option.";
 			return false;
 		}
-		if (option == "-host") {
+		if (option != "-connect") {
+			legacy_u16 other_port = options->mode == NET_MODE_HOST ? options->port : 0;
 			options->mode = NET_MODE_HOST;
+			options->dedicated = options->dedicated || option == "-dedicated";
 			if (!net_options_set_port(value, options)) {
-				*error = "-host needs a port from 1 to 65535, for example: -host 27001";
+				*error =
+					option + " needs a port from 1 to 65535, for example: " + option + " 27001";
+				return false;
+			}
+			if (other_port != 0 && other_port != options->port) {
+				*error = "The ports of -host and -dedicated must be the same.";
 				return false;
 			}
 			return true;
@@ -55,6 +85,22 @@ bool apply_option(const std::string &option, const std::string &value, NetOption
 		}
 		return true;
 	}
+	if (option == "-video" || option == "-audio") {
+		if (value != "0" && value != "1") {
+			*error = option + " needs 0 or 1 after it.";
+			return false;
+		}
+		(option == "-video" ? options->video : options->audio) = value == "1";
+		return true;
+	}
+	if (option == "-command") {
+		options->commands.push_back(value);
+		return true;
+	}
+	if (option == "-track") {
+		options->track = file_name(value);
+		return true;
+	}
 	std::string text = net_clean_text(value);
 	if (text.empty()) {
 		*error = option + " needs a text with letters or numbers.";
@@ -62,6 +108,8 @@ bool apply_option(const std::string &option, const std::string &value, NetOption
 	}
 	if (option == "-name") {
 		options->name = text;
+	} else if (option == "-password") {
+		options->password = text;
 	} else {
 		options->room = text;
 	}
@@ -104,11 +152,15 @@ bool net_options_parse(legacy_int *argc, legacy_char **argv, NetOptions *options
 	legacy_int kept = 1;
 	for (legacy_int index = 1; index < *argc; ++index) {
 		std::string option = argv[index];
-		if (option == "-dedicated" || option == "-track") {
-			*error = option + " is not available in this version yet.";
-			return false;
+		if (option == "-spectate") {
+			options->spectate = true;
+			continue;
 		}
-		if (option != "-host" && option != "-connect" && option != "-name" && option != "-room") {
+		if (option == "-nukemnet") {
+			options->nukemnet = true;
+			continue;
+		}
+		if (!is_online_option(option)) {
 			argv[kept++] = argv[index];
 			continue;
 		}
@@ -124,8 +176,18 @@ bool net_options_parse(legacy_int *argc, legacy_char **argv, NetOptions *options
 		argv[kept] = NULL;
 		*argc = kept;
 	}
-	if (options->mode != NET_MODE_HOST && !options->room.empty()) {
-		*error = "-room names a room that you create, so it needs -host.";
+	if (options->mode == NET_MODE_OFFLINE && options->dedicated) {
+		options->mode = NET_MODE_HOST;
+		options->port = NET_DEFAULT_PORT;
+	}
+	if (options->mode != NET_MODE_HOST &&
+		(!options->room.empty() || !options->track.empty() || !options->commands.empty())) {
+		*error = "-room, -track and -command are for a room that you create, so they need -host.";
+		return false;
+	}
+	/* NukemNet shows that option to everybody. */
+	if (options->mode == NET_MODE_HOST && options->spectate && !options->nukemnet) {
+		*error = "-spectate is to watch the room of somebody else, so it needs -connect.";
 		return false;
 	}
 	net_options_complete(options);

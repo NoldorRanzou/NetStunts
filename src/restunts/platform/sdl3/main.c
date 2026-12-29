@@ -81,6 +81,12 @@ legacy_int sdl3_enter_data_directory(const legacy_char *directory)
 /* Match the argument and result types required by the C runtime. */
 legacy_int main(legacy_int argc, legacy_char **argv)
 {
+#ifdef RESTUNTS_SERVER
+	legacy_int server_result;
+	if (net_stunts_supervise(&server_result)) {
+		return server_result;
+	}
+#endif
 #ifdef RESTUNTS_RECOMPLAUNCHER
 	if (argc > SDL3_FIRST_OPTION_INDEX &&
 		strcmp(argv[SDL3_FIRST_OPTION_INDEX], "--prepare-recomplauncher") == 0) {
@@ -220,6 +226,9 @@ legacy_int main(legacy_int argc, legacy_char **argv)
 		return 1;
 	}
 #ifdef RESTUNTS_ONLINE
+#ifdef RESTUNTS_SERVER
+	net_stunts_set_server_program();
+#endif
 	/* Sockets open before the window, so a wrong option ends here with a message. */
 	if (!net_stunts_start(&argc, game_arguments)) {
 		return COMMAND_LINE_FAILURE;
@@ -229,6 +238,7 @@ legacy_int main(legacy_int argc, legacy_char **argv)
 		fputs("Cannot register network cleanup\n", stderr);
 		return COMMAND_LINE_FAILURE;
 	}
+	net_stunts_start_updates();
 	sdl3_online_install();
 #endif
 #if defined(__ANDROID__) || defined(__EMSCRIPTEN__)

@@ -37,6 +37,9 @@ static legacy_u32 rivals_clock;
 static legacy_u32 player_protected_until;
 static legacy_u32 player_blocked_since;
 static legacy_u32 player_blocked_at;
+/* One more than the slot of the last car that the player pushed, until the next
+ * position leaves. */
+static legacy_u8 player_touched;
 static legacy_u8 rivals_mode;
 static legacy_u8 rivals_collisions;
 static legacy_u8 rivals_laps;
@@ -136,6 +139,10 @@ void online_rivals_send(legacy_u8 slot, const struct CARSTATE *car, legacy_u32 t
 	pose.life = life;
 	pose.lap = lap;
 	pose.progress = progress;
+	if (slot == net_stunts_own_slot()) {
+		pose.touched = player_touched;
+		player_touched = 0;
+	}
 	net_stunts_send_pose(slot, &pose);
 }
 
@@ -228,6 +235,11 @@ legacy_u8 online_rival_driving(legacy_u8 index)
 		   rivals[index].crash == CRASH_EVENT_NONE;
 }
 
+legacy_u8 online_rival_lap(legacy_u8 index)
+{
+	return rivals[index].lap;
+}
+
 legacy_u8 online_rivals_next(legacy_u8 index, legacy_s8 direction)
 {
 	legacy_u8 candidate = index;
@@ -318,6 +330,7 @@ legacy_s16 online_rivals_collide(struct CARSTATE *car, struct SIMD *simd, struct
 			rivals_blocks(car, simd, pose, &online_cars.cars[index].pose.state,
 						  &online_cars.cars[index].pose.simd)) {
 			if (!is_bot) {
+				player_touched = (legacy_u8)(online_cars.cars[index].slot + 1U);
 				rivals_player_blocked();
 			}
 			return 1;

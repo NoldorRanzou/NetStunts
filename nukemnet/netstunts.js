@@ -1,0 +1,89 @@
+// NetStunts: Stunts (1990) with online races for up to 8 players.
+// Copy this file to NukemNet's "user/gamedefs" folder and restart NukemNet.
+// Translates each NukemNet room into the options of NetStunts.exe:
+//   Host:    NetStunts.exe -name <nickname> -room <room> -host <port> -nukemnet -command "MODE LAPS" ...
+//   Others:  NetStunts.exe -name <nickname> -connect <ip>:<port>
+module.exports = function () {
+
+    const multi = ['multiplayer'];
+    const multiAndSingle = ['multiplayer', 'singleplayer'];
+
+    // Rules of the room. Only the host chooses them, and NetStunts sends them to the others. Those left
+    // empty use what the host has in its own online screen.
+    const rule = (order, label, description, fields) =>
+        ({order, modeSupport: multi, for: 'host-only-shared', optional: true, label, description, ...fields});
+    const number = (order, command, label, min, max, description) => rule(order, label, description,
+        {type: 'numrange', min, max, delta: 1, value: c => ['-command', `${command} ${c.value}`]});
+    const choice = (order, command, label, description, on, off) => rule(order, label, description,
+        {type: 'choice', value: c => ['-command', `${command} ${c.value}`],
+            choices: [{label: on, value: 'ON'}, {label: off, value: 'OFF'}]});
+    const onlyDedicated = {dependsOn: {params: 'dedicated', show: c => !!c?.ParamEl?.dedicated}};
+
+    const modeRules = {
+        CLASSIC: {},
+        TIMETRIAL: {minutes: number(20, 'TIMELIMIT', 'Minutes', 1, 9, 'Duration of each race')},
+        LAPS: {laps: number(20, 'LAPS', 'Laps', 1, 9, 'Laps of each race')},
+        CUP: {laps: number(20, 'LAPS', 'Laps', 1, 9, 'Laps of each of the four races')},
+    };
+
+    function makeExec(label, mode) {
+        return {
+            name: label,
+            maxPlayers: 16, // 8 players and 8 spectators
+            midGameJoin: true,
+            networking: {modes: ['cs'], udpPort: {port: 27001}},
+            files: {
+                main: {path: 'NetStunts.exe'},
+            },
+            runnables: {
+                // The other players start once the host's room is open
+                multiplayer: {file: 'main', waitForListenPortOnProto: 'udp'},
+                singleplayer: {file: 'main'},
+            },
+            parameters: {
+                name: {order: -150, modeSupport: multi, type: 'static', for: 'private',
+                    value: c => ['-name', String(c.MyName || 'Player')]},
+
+                // Each player decides in the room's left panel
+                spectate: {order: -130, modeSupport: multi, type: 'boolean', for: 'participant',
+                    label: 'Only watch', description: 'Enter without a car. The host cannot choose it', value: ['-spectate']},
+
+                host: {order: -100, modeSupport: multi, type: 'static', for: 'host-only-private',
+                    value: c => ['-room', String(c.GameRoom.ChanName || 'NukemNet').replace(/^#/, ''),
+                        '-host', String(c.GameRoom.MyPort),
+                        '-nukemnet', '-command', `MODE ${mode}`]},
+
+                connect: {order: -100, modeSupport: multi, type: 'static', for: 'client-only-private',
+                    value: c => ['-connect', `${c.GameRoom.DestIp}:${c.GameRoom.DestPort}`]},
+
+                // The host only runs the room: the others play, and it doesn't take up a place
+                dedicated: {order: -90, modeSupport: multi, type: 'boolean', for: 'host-only-shared', label: 'Dedicated Server',
+                    description: 'The host does not play', value: c => ['-dedicated', String(c.GameRoom.MyPort)]},
+                video: {order: -88, modeSupport: multi, type: 'boolean', for: 'host-only-shared', label: 'Server Video',
+                    description: 'Dedicated server: opens a window with an automatic camera, for streaming',
+                    value: ['-video', '1'], ...onlyDedicated},
+                audio: {order: -87, modeSupport: multi, type: 'boolean', for: 'host-only-shared', label: 'Server Audio',
+                    description: 'Dedicated server: with sound, for streaming', value: ['-audio', '1'], ...onlyDedicated},
+
+                ...modeRules[mode],
+                bots: number(21, 'BOTS', 'Bots', 0, 7, 'Computer cars, which leave their place to the players who enter'),
+                ...(mode === 'TIMETRIAL' ? {} : {
+                    collisions: choice(22, 'COLLISIONS', 'Collisions', 'The cars push each other', 'On', 'Off')}),
+                trackvote: choice(23, 'TRACKVOTE', 'Tracks', 'Who chooses the track of each race', 'The players vote', 'The host chooses'),
+                public: choice(24, 'LIST', 'Public Room', 'The room also appears in the list of rooms of NetStunts', 'On', 'Off'),
+            },
+            tips: {html: 'Point NukemNet to the folder that has NetStunts.exe and the files of the original Stunts. The host sends the tracks and cars that others do not have.'},
+        };
+    }
+
+    return {
+        name: 'Stunts (NetStunts)',
+        get: [],
+        executables: {
+            netstunts: makeExec('NetStunts - Classic race', 'CLASSIC'),
+            netstuntslaps: makeExec('NetStunts - Laps', 'LAPS'),
+            netstuntstrial: makeExec('NetStunts - Time trial', 'TIMETRIAL'),
+            netstuntscup: makeExec('NetStunts - Cup', 'CUP'),
+        },
+    };
+};

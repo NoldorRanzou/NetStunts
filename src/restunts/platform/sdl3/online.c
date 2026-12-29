@@ -11,6 +11,7 @@
 #include "../../c/extended/extended_replay_runtime.h"
 #include "../../c/extended/extended_track.h"
 #include "../../c/externs.h"
+#include "../../c/fatal.h"
 #include "../../c/fileio_internal.h"
 #include "../../c/game_input.h"
 #include "../../c/gamestate.h"
@@ -38,6 +39,7 @@
 
 #define ONLINE_WINDOW_TITLE "NetStunts"
 #define ONLINE_LOBBY_DELAY_MS 5U
+#define ONLINE_HIDDEN_DELAY_MS 10U
 #define ONLINE_CAR_CAPACITY 256U
 #define ONLINE_CAR_NAME_SIZE 32U
 #define ONLINE_READ_CHUNK 0x4000U
@@ -407,7 +409,9 @@ static void online_run_race(const struct NET_STUNTS_RACE *race)
 		gameconfig.game_recordedframes = 0;
 		extended_menu_begin_track_recording();
 		show_waiting();
+		sdl3_platform_set_event_hook(online_race_event);
 		run_game();
+		sdl3_platform_set_event_hook(NULL);
 		online_state.racing = false;
 		online_race_end();
 		online_cars.count = 0;
@@ -422,17 +426,43 @@ static void online_run_race(const struct NET_STUNTS_RACE *race)
 	online_apply_rules(own_rules);
 }
 
+/* Nothing is lost if the program closes here to open its new version. */
+static void online_idle(void)
+{
+	if (net_stunts_install_update()) {
+		call_exitlist2();
+	}
+}
+
+/* The room of a server that nobody sees, until there is a race. */
+static enum NET_LOBBY_ACTION online_wait_hidden(void)
+{
+	while (online_state.hidden && !net_stunts_showing_race()) {
+		sdl3_platform_delay(ONLINE_HIDDEN_DELAY_MS);
+		sdl3_platform_pump();
+		online_server_update();
+	}
+	return NET_LOBBY_RACE;
+}
+
 /* Show a screen of the online mode until the player decides something. */
 static enum NET_LOBBY_ACTION online_run_screen(enum NET_LOBBY_ACTION (*draw_frame)(void))
 {
 	enum NET_LOBBY_ACTION action;
+	if (online_state.hidden) {
+		return online_wait_hidden();
+	}
 	SDL_Renderer *renderer = sdl3_video_begin_overlay();
 	net_lobby_open(sdl3_video_window(), renderer);
 	sdl3_platform_set_event_hook(net_lobby_event);
 	do {
 		sdl3_platform_delay(ONLINE_LOBBY_DELAY_MS);
 		sdl3_platform_pump();
-		action = draw_frame();
+		online_server_update();
+		if (!net_stunts_online()) {
+			online_idle();
+		}
+		action = online_state.hidden ? NET_LOBBY_RACE : draw_frame();
 	} while (action == NET_LOBBY_STAY);
 	sdl3_platform_set_event_hook(NULL);
 	net_lobby_close();
@@ -446,7 +476,12 @@ static void online_run_room(void)
 	online_name_cars();
 	online_offer_tracks();
 	net_stunts_set_race_settings(driving_rules_current(), (legacy_u8)configured_frame_rate);
-	online_choose_car();
+	if (!net_stunts_dedicated()) {
+		online_choose_car();
+	}
+	net_stunts_tracks_ready();
+	/* Somebody without a car wants to see the best of each race. */
+	online_director_set(net_stunts_own_slot() >= NET_STUNTS_MAX_CARS);
 	enum NET_LOBBY_ACTION action;
 	do {
 		struct NET_STUNTS_RACE race;
@@ -457,6 +492,10 @@ static void online_run_room(void)
 			online_run_race(&race);
 		}
 	} while (action != NET_LOBBY_LEAVE);
+	if (net_stunts_dedicated()) {
+		net_stunts_stop();
+		call_exitlist2();
+	}
 	net_stunts_stop();
 	sdl3_platform_set_network_update(NULL);
 	SDL_SetWindowTitle(sdl3_video_window(), ONLINE_WINDOW_TITLE);
@@ -486,7 +525,9 @@ static void online_run_menu(void)
 void sdl3_online_install(void)
 {
 	online_state.run_menu = online_run_menu;
+	online_state.idle = online_idle;
 	online_state.starts_in_room = net_stunts_online() != 0;
+	online_server_prepare();
 	if (online_state.starts_in_room) {
 		/* The room must answer while the game loads. */
 		sdl3_platform_set_network_update(online_update);

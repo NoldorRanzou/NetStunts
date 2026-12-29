@@ -16,9 +16,12 @@ extern "C" {
 #define NET_STUNTS_PATH_SIZE 260U
 #define NET_STUNTS_CAR_ID_SIZE 5U
 #define NET_STUNTS_PLAYER_NAME_SIZE 25U
-#define NET_STUNTS_MAX_RIVALS 7U
+/* A spectator sees all the cars. */
+#define NET_STUNTS_MAX_RIVALS 8U
 #define NET_STUNTS_MAX_CARS 8U
-#define NET_STUNTS_NOTICE_SIZE 80U
+#define NET_STUNTS_NOTICE_SIZE 120U
+/* A line of the chat, with its end mark. */
+#define NET_STUNTS_CHAT_SIZE 81U
 
 /* What the game needs to start a race of the room. */
 struct NET_STUNTS_RACE {
@@ -63,6 +66,25 @@ struct NET_STUNTS_STANDING {
 	legacy_char name[NET_STUNTS_PLAYER_NAME_SIZE];
 };
 
+/* What the host of a dedicated server asked for in its console. */
+enum NET_STUNTS_REQUEST_TYPE {
+	NET_STUNTS_REQUEST_SHOW,
+	NET_STUNTS_REQUEST_HIDE,
+	NET_STUNTS_REQUEST_SOUND_ON,
+	NET_STUNTS_REQUEST_SOUND_OFF,
+	NET_STUNTS_REQUEST_CAMERA_AUTO,
+	NET_STUNTS_REQUEST_CAMERA_PLAYER,
+	NET_STUNTS_REQUEST_QUIT,
+};
+struct NET_STUNTS_REQUEST {
+	enum NET_STUNTS_REQUEST_TYPE type;
+	/* The player that the camera must follow. */
+	legacy_u8 slot;
+};
+
+/* Call it before net_stunts_start in the program that is only a server, which
+ * opens a room even without options. */
+void net_stunts_set_server_program(void);
 /* Take the online options out of the arguments and open or join a room if they
  * ask for it. Returns zero after printing the reason when that is impossible. */
 legacy_int net_stunts_start(legacy_int *argc, legacy_char **argv);
@@ -74,10 +96,34 @@ const legacy_char *net_stunts_changed_title(void);
 /* Say goodbye and close. Does nothing if the game is offline. */
 void net_stunts_stop(void);
 legacy_int net_stunts_online(void);
+/* The program that is only a server calls this before anything else. If it
+ * returns nonzero, the program must end with that result: another process, which
+ * the updates can replace, already had the room. */
+legacy_int net_stunts_supervise(legacy_int *result);
+/* Look for a new version, if the player wants them. */
+void net_stunts_start_updates(void);
+/* Call it in the menus, outside the rooms. Nonzero if the new version is open
+ * and this program must end. */
+legacy_int net_stunts_install_update(void);
+/* The same for a dedicated server, which ends with this result. */
+legacy_int net_stunts_update_server(legacy_int *result);
+/* Nonzero if nobody plays on this computer: it only has the room. */
+legacy_int net_stunts_dedicated(void);
+/* Nonzero if this program must open a window, or play sounds. */
+legacy_int net_stunts_wants_video(void);
+legacy_int net_stunts_wants_audio(void);
+/* Take the next request of the console. Returns zero if there is none. */
+legacy_int net_stunts_next_request(struct NET_STUNTS_REQUEST *request);
+/* Write to the room. */
+void net_stunts_say(const legacy_char *text);
+/* A line for the console of a dedicated server. */
+void net_stunts_report(const legacy_char *text);
 
 /* Offer a track of this computer. The room proposes the host's tracks. */
 void net_stunts_add_track(const legacy_char *name, const legacy_char *path, const legacy_u8 *bytes,
 						  legacy_u32 size);
+/* All the tracks are there. A dedicated server now reads its options. */
+void net_stunts_tracks_ready(void);
 /* The full name of a car, for the list of players. */
 void net_stunts_add_car_name(const legacy_char *id, const legacy_char *name);
 /* The rules that the races of this player's room will use. */

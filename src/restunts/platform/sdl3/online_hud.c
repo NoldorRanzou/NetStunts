@@ -12,6 +12,11 @@
 #define HUD_SECONDS_PER_MINUTE 60U
 #define HUD_HUNDREDTHS 100U
 #define HUD_TIME_SIZE 16U
+/* Letters that fit in a line, for a font that does not have a fixed width. */
+#define HUD_LINE_LENGTH 46U
+#define HUD_NAME_LENGTH 14
+/* The list of cars starts below the clock and the name of the one on the screen. */
+#define HUD_LIST_LINE 2U
 
 static struct NET_STUNTS_RACE hud_race;
 static legacy_u32 hud_updated_at;
@@ -26,7 +31,7 @@ void online_hud_begin(const struct NET_STUNTS_RACE *race)
 	legacy_char old[NET_STUNTS_NOTICE_SIZE];
 	while (net_stunts_next_notice(old)) {
 	}
-	if (race->watching) {
+	if (race->watching && net_stunts_own_slot() < NET_STUNTS_MAX_CARS) {
 		online_hud_notice("You drive in the next race");
 	}
 }
@@ -51,7 +56,7 @@ static void hud_remove_notice(void)
 	online_hud.notices[ONLINE_HUD_NOTICES - 1U][0] = 0;
 }
 
-void online_hud_notice(const legacy_char *text)
+static void hud_add_notice(const legacy_char *text)
 {
 	size_t index = 0;
 	while (index < ONLINE_HUD_NOTICES && online_hud.notices[index][0] != 0) {
@@ -63,6 +68,23 @@ void online_hud_notice(const legacy_char *text)
 	}
 	hud_print(online_hud.notices[index], "%s", text);
 	notice_times[index] = net_stunts_clock();
+}
+
+/* A long text continues in another line, after a space if there is one. */
+void online_hud_notice(const legacy_char *text)
+{
+	legacy_char line[ONLINE_HUD_TEXT_SIZE];
+	while (SDL_strlen(text) > HUD_LINE_LENGTH) {
+		size_t length = HUD_LINE_LENGTH;
+		while (length > HUD_LINE_LENGTH / 2U && text[length] != ' ') {
+			length--;
+		}
+		SDL_strlcpy(line, text, length + 1U);
+		hud_add_notice(line);
+		text += length;
+		text += *text == ' ';
+	}
+	hud_add_notice(text);
 }
 
 static void hud_update_notices(void)
@@ -87,6 +109,46 @@ static void hud_format_time(legacy_char *text, legacy_u32 frames)
 				 (unsigned long)(frames % rate * HUD_HUNDREDTHS / rate));
 }
 
+static legacy_u8 hud_has_laps(void)
+{
+	return hud_race.game.mode == NET_STUNTS_LAPS || hud_race.game.mode == NET_STUNTS_CUP;
+}
+
+static legacy_u8 hud_lap_of(legacy_u8 slot)
+{
+	for (size_t index = 0; index < online_cars.count; index++) {
+		if (online_cars.cars[index].slot == slot && online_rival_lap((legacy_u8)index) != 0) {
+			return online_rival_lap((legacy_u8)index);
+		}
+	}
+	return 1U;
+}
+
+/* All the cars, for somebody who has none. */
+static void hud_list_cars(const struct NET_STUNTS_STANDING *standings, legacy_u32 count)
+{
+	legacy_char time[HUD_TIME_SIZE];
+	for (legacy_u32 index = 0; index + HUD_LIST_LINE < ONLINE_HUD_SIDE_LINES; index++) {
+		legacy_s8 *line = online_hud.left[index + HUD_LIST_LINE];
+		line[0] = 0;
+		if (index >= count) {
+			continue;
+		}
+		const struct NET_STUNTS_STANDING *car = &standings[index];
+		if (car->time != 0) {
+			hud_format_time(time, car->time);
+		} else if (!car->driving) {
+			SDL_strlcpy(time, "out", sizeof(time));
+		} else if (hud_race.game.laps > 1U && hud_has_laps()) {
+			SDL_snprintf(time, sizeof(time), "lap %u", hud_lap_of(car->slot));
+		} else {
+			time[0] = 0;
+		}
+		hud_print(line, "%lu %.*s %s", (unsigned long)(index + 1U),
+				  HUD_NAME_LENGTH, car->name, time);
+	}
+}
+
 /* Returns how many cars are still driving. */
 static legacy_u32 hud_update_standings(void)
 {
@@ -109,7 +171,9 @@ static legacy_u32 hud_update_standings(void)
 			hud_print(online_hud.right[1], "Best %s", time);
 		}
 	}
-	if (online_state.watching && !timed) {
+	if (net_stunts_own_slot() >= NET_STUNTS_MAX_CARS) {
+		hud_list_cars(standings, count);
+	} else if (online_state.watching && !timed) {
 		hud_print(online_hud.left[0], "%lu driving", (unsigned long)driving);
 	}
 	return driving;
@@ -155,9 +219,10 @@ void online_hud_update(const struct ONLINE_HUD_PLAYER *player)
 	hud_update_title(player);
 	legacy_u32 driving = hud_update_standings();
 
-	online_hud.left[1][0] = 0;
-	if (!online_state.watching && hud_race.game.laps > 1U &&
-		(hud_race.game.mode == NET_STUNTS_LAPS || hud_race.game.mode == NET_STUNTS_CUP)) {
+	if (net_stunts_own_slot() < NET_STUNTS_MAX_CARS) {
+		online_hud.left[1][0] = 0;
+	}
+	if (!online_state.watching && hud_race.game.laps > 1U && hud_has_laps()) {
 		hud_print(online_hud.left[1], "Lap %u/%u", player->lap, hud_race.game.laps);
 	}
 	online_hud.right[0][0] = 0;
@@ -174,6 +239,6 @@ void online_hud_update(const struct ONLINE_HUD_PLAYER *player)
 	if (online_state.watching && online_state.watched < online_cars.count) {
 		hud_print(online_hud.subtitle, "Watching %s%s",
 				  (const legacy_char *)online_cars.cars[online_state.watched].name,
-				  driving > 1U ? " (T: next)" : "");
+				  driving > 1U && !net_stunts_dedicated() ? " (T: next)" : "");
 	}
 }

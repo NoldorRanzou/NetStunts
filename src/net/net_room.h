@@ -14,6 +14,8 @@ struct NetRoomTimes {
 	/* When nobody is left to vote, only this much remains to change a vote. */
 	legacy_u32 voted;
 	legacy_u32 draw;
+	/* The same, when there is nothing to draw. */
+	legacy_u32 picked;
 	/* The draw waits this much more for cars that are still on their way. */
 	legacy_u32 upload;
 	legacy_u32 loading;
@@ -29,8 +31,9 @@ struct NetRoomTimes {
 	legacy_u32 podium;
 
 	NetRoomTimes()
-		: voting(30000U), voted(3000U), draw(6000U), upload(30000U), loading(60000U), grid(30000U),
-		  countdown(4000U), race(540000U), finish(60000U), results(15000U), podium(20000U)
+		: voting(30000U), voted(3000U), draw(6000U), picked(1U), upload(30000U), loading(60000U),
+		  grid(30000U), countdown(4000U), race(540000U), finish(60000U), results(15000U),
+		  podium(20000U)
 	{
 	}
 };
@@ -47,6 +50,24 @@ class NetRoomHost
 	void set_race_settings(legacy_u16 rules, legacy_u8 frame_rate);
 	/* Changes the next race. Another mode also starts the points again. */
 	void set_game(const NET_STUNTS_GAME &game);
+	/* A dedicated server has no player of its own, and its bots only drive
+	 * against somebody. */
+	void set_dedicated();
+	void set_spectators(legacy_u8 count);
+	/* The next race is on this track, without a vote. Returns its title, or an
+	 * empty text if there is no such track. */
+	std::string pick_track(const std::string &name);
+	/* The file after the next track of the list, or a random one if the players
+	 * vote. There must be some track. */
+	std::string following_track();
+	/* Go on without waiting for the time of this phase. */
+	void hurry();
+	/* End the race with the results so far. Returns false without a race. */
+	bool end_race();
+	const std::vector<NetFileKey> &track_list() const
+	{
+		return tracks;
+	}
 
 	/* Returns the slot, or NET_NO_SLOT when the room is full. */
 	legacy_u8 join(const std::string &name);
@@ -86,6 +107,11 @@ class NetRoomHost
 	/* The tracks behind the proposals of the room. */
 	std::vector<NetFileKey> proposed;
 	std::vector<std::string> recent;
+	/* The track that the host chose, until its race is drawn, and the last one
+	 * that was driven. */
+	NetFileKey picked;
+	std::string last_track;
+	bool dedicated;
 	std::vector<NetFileKey> car_files[NET_MAX_PLAYERS];
 	std::mt19937 random;
 	legacy_u32 last_update;
@@ -108,6 +134,10 @@ class NetRoomHost
 	void change_bots();
 	void update_bots();
 	void clear_points();
+	size_t count_people() const;
+	NetFileKey next_pick() const;
+	NetFileKey track_after(const std::string &name) const;
+	void propose(const NetFileKey &track);
 	size_t count_winners() const;
 	bool race_decided() const;
 	size_t count_racers(bool unfinished_only) const;
@@ -121,6 +151,8 @@ class NetRoomHost
 /* Players of a race from first to last: those with a time, and then the rest by
  * the distance that they covered. */
 std::vector<NetPlayer> net_ranking(const NetRoom &room);
+/* The name of a track without its extension. */
+std::string net_track_title(const NetFileKey &track);
 /* All players, by their points. */
 std::vector<NetPlayer> net_points_ranking(const NetRoom &room);
 

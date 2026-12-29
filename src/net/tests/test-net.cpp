@@ -1,28 +1,11 @@
-#include "../net_options.h"
-#include "../net_protocol.h"
-#include "../net_room.h"
-#include "../net_session.h"
-#include <stdio.h>
+#include "net_test.h"
 #include <string.h>
 #include <algorithm>
 
+legacy_int net_test_failures;
+
 namespace
 {
-
-const legacy_u16 TEST_PORT = 27455U;
-/* Received files go to the build directory, where the test runs. */
-const legacy_char DOWNLOADS[] = "test-net-files";
-const enet_uint32 STEP_LIMIT_MS = 4000U;
-const enet_uint32 STEP_WAIT_MS = 2U;
-legacy_int failures;
-
-#define CHECK(condition)                                                                           \
-	do {                                                                                           \
-		if (!(condition)) {                                                                        \
-			printf("FAILED line %d: %s\n", __LINE__, #condition);                                  \
-			++failures;                                                                            \
-		}                                                                                          \
-	} while (0)
 
 bool parse(std::vector<std::string> words, NetOptions *options, std::string *error,
 		   std::vector<std::string> *left = NULL)
@@ -60,6 +43,17 @@ void test_options()
 	CHECK(client.mode == NET_MODE_CLIENT && client.port == 65535);
 	CHECK(client.address == "example.com" && client.name == "Pe?a");
 
+	NetOptions server;
+	CHECK(parse({"-dedicated", "27005", "-video", "1", "-track", "C:\\a b\\Joes.trk", "-password",
+				 "abc"},
+				&server, &error, &left));
+	CHECK(server.mode == NET_MODE_HOST && server.dedicated && server.port == 27005 && left.empty());
+	CHECK(server.video && !server.audio && server.track == "Joes.trk" && server.password == "abc");
+	NetOptions usual_server;
+	usual_server.dedicated = true;
+	CHECK(parse({}, &usual_server, &error) && usual_server.mode == NET_MODE_HOST &&
+		  usual_server.port == NET_DEFAULT_PORT);
+
 	NetOptions offline;
 	CHECK(parse({"--fps:on"}, &offline, &error, &left) && offline.mode == NET_MODE_OFFLINE);
 	CHECK(left.size() == 1);
@@ -79,22 +73,17 @@ void test_options()
 		{"-name", "  "},
 		{"-room", "x"},
 		{"-track", "a.trk"},
-		{"-dedicated", "1"},
+		{"-dedicated", "0"},
+		{"-dedicated", "1", "-host", "2"},
+		{"-host", "1", "-video", "2"},
+		{"-host", "1", "-spectate"},
+		{"-connect", "a:1", "-track", "a.trk"},
 	};
 	for (size_t index = 0; index < wrong.size(); ++index) {
 		NetOptions options;
 		error.clear();
 		CHECK(!parse(wrong[index], &options, &error) && !error.empty());
 	}
-}
-
-NetFileKey file_key(const std::string &name, legacy_u32 size)
-{
-	NetFileKey key;
-	key.name = name;
-	key.size = size;
-	key.crc = size;
-	return key;
 }
 
 NET_STUNTS_GAME game_of(legacy_u8 mode, legacy_u8 bots)
@@ -199,10 +188,11 @@ void test_protocol()
 		  read.pose.rotation[1] == -300 && read.pose.suspension[3] == -7 &&
 		  read.pose.rpm == 9000 && read.pose.progress == 80000);
 
-	const legacy_u8 expected_hello[] = {1, 'S', 'T', 'N', 'L', 4, 0, 2, 'Y', 'o'};
+	const legacy_u8 expected_hello[] = {1, 'S', 'T', 'N', 'L', 5, 0, 2, 'Y', 'o', 0, 1};
 	NetMessage hello;
 	hello.type = NET_MESSAGE_HELLO;
 	hello.text = "Yo";
+	hello.slot = NET_NO_SLOT;
 	bytes = net_message_encode(hello);
 	CHECK(bytes.size() == sizeof(expected_hello) &&
 		  memcmp(&bytes[0], expected_hello, sizeof(expected_hello)) == 0);
@@ -212,41 +202,6 @@ void test_protocol()
 	const legacy_u8 control_text[] = {NET_MESSAGE_WELCOME, 1, 1, '\n'};
 	CHECK(!net_message_decode(control_text, sizeof(control_text), &read));
 	CHECK(net_clean_text(std::string(100, 'x')).size() == NET_MAX_TEXT_LENGTH);
-}
-
-typedef std::vector<NetSession *> Sessions;
-
-template <typename Condition>
-bool run_until(const Sessions &sessions, Condition condition, enet_uint32 limit = STEP_LIMIT_MS)
-{
-	enet_uint32 start = enet_time_get();
-	while (enet_time_get() - start < limit) {
-		for (size_t index = 0; index < sessions.size(); ++index) {
-			sessions[index]->update();
-		}
-		if (condition()) {
-			return true;
-		}
-		ENetSocketSet none;
-		ENET_SOCKETSET_EMPTY(none);
-#ifdef _WIN32
-		Sleep(STEP_WAIT_MS);
-#else
-		enet_socketset_select(0, &none, NULL, STEP_WAIT_MS);
-#endif
-	}
-	return false;
-}
-
-NetOptions options_for(NetMode mode, const std::string &name)
-{
-	NetOptions options;
-	options.mode = mode;
-	options.port = TEST_PORT;
-	options.address = "127.0.0.1";
-	options.name = name;
-	options.room = "Prueba";
-	return options;
 }
 
 void test_room()
@@ -810,6 +765,8 @@ int main()
 	test_modes();
 	test_room();
 	test_race();
+	test_host_side();
+	test_rooms();
 	const legacy_u8 garbage[] = {0xFF, 0, 1, 2};
 	test_strangers(NetBytes(garbage, garbage + sizeof(garbage)), false);
 	NetMessage future;
@@ -818,6 +775,6 @@ int main()
 	future.text = "Future";
 	test_strangers(net_message_encode(future), true);
 	enet_deinitialize();
-	printf(failures == 0 ? "All online tests passed\n" : "Online tests failed\n");
-	return failures == 0 ? 0 : 1;
+	printf(net_test_failures == 0 ? "All online tests passed\n" : "Online tests failed\n");
+	return net_test_failures == 0 ? 0 : 1;
 }

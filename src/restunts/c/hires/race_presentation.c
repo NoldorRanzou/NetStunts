@@ -261,6 +261,11 @@ legacy_s16 race_hires_presentation_poll(legacy_s64 *last_processed_frame,
 void race_hires_presentation_draw(legacy_s16 rewind_active)
 {
 	race_hires_presentation_capture();
+#ifdef RESTUNTS_ONLINE
+	if (online_state.hidden != 0) {
+		return;
+	}
+#endif
 	if (hires_active == 0) {
 		race_draw_frame();
 		race_hires_presentation.started = 1;

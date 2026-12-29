@@ -25,6 +25,8 @@ struct NET_STUNTS_POSE {
 	/* A value of CRASH_EVENT. */
 	legacy_u8 crash;
 	legacy_u8 sounds;
+	/* One more than the slot of the car that this one is pushing, or zero. */
+	legacy_u8 touched;
 	/* Complete laps, and a number that grows along the track with them, to know
 	 * who goes first. */
 	legacy_u8 lap;

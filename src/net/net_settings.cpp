@@ -12,6 +12,11 @@ const legacy_char NAME[] = "name";
 const legacy_char ROOM[] = "room";
 const legacy_char PORT[] = "port";
 const legacy_char ADDRESS[] = "address";
+const legacy_char MASTER[] = "master";
+const legacy_char LISTED[] = "public";
+const legacy_char UPDATES[] = "updates";
+const legacy_char USUAL_MASTER[] = "bdbros.ddns.net";
+const legacy_char OFF[] = "0";
 const legacy_u8 USUAL_LAPS = 3U;
 const legacy_u8 USUAL_MINUTES = 5U;
 
@@ -28,6 +33,7 @@ const GameNumber GAME_NUMBERS[] = {
 	{"laps", &NET_STUNTS_GAME::laps, 1U, NET_STUNTS_MAX_LAPS},
 	{"minutes", &NET_STUNTS_GAME::minutes, 1U, NET_STUNTS_MAX_MINUTES},
 	{"bots", &NET_STUNTS_GAME::bots, 0, NET_STUNTS_MAX_BOTS},
+	{"hostpicks", &NET_STUNTS_GAME::host_picks, 0, 1U},
 };
 const size_t GAME_NUMBER_COUNT = sizeof(GAME_NUMBERS) / sizeof(GAME_NUMBERS[0]);
 
@@ -45,7 +51,7 @@ void read_game_number(const std::string &key, const std::string &value, NET_STUN
 
 } // namespace
 
-NetSettings::NetSettings() : game()
+NetSettings::NetSettings() : game(), master(USUAL_MASTER), listed(true), updates(true)
 {
 	game.mode = NET_STUNTS_CLASSIC;
 	game.collisions = 1U;
@@ -77,6 +83,12 @@ NetSettings net_settings_load()
 		} else if (key == ADDRESS) {
 			/* Longer than the texts that travel. */
 			settings.address = line.substr(separator + 1U, NET_SETTINGS_ADDRESS_LENGTH);
+		} else if (key == MASTER) {
+			settings.master = line.substr(separator + 1U, NET_SETTINGS_ADDRESS_LENGTH);
+		} else if (key == LISTED) {
+			settings.listed = value != OFF;
+		} else if (key == UPDATES) {
+			settings.updates = value != OFF;
 		} else {
 			read_game_number(key, value, &settings.game);
 		}
@@ -90,7 +102,10 @@ void net_settings_save(const NetSettings &settings)
 	file << NAME << '=' << settings.name << '\n'
 		 << ROOM << '=' << settings.room << '\n'
 		 << PORT << '=' << settings.port << '\n'
-		 << ADDRESS << '=' << settings.address << '\n';
+		 << ADDRESS << '=' << settings.address << '\n'
+		 << MASTER << '=' << settings.master << '\n'
+		 << LISTED << '=' << settings.listed << '\n'
+		 << UPDATES << '=' << settings.updates << '\n';
 	for (size_t index = 0; index < GAME_NUMBER_COUNT; ++index) {
 		legacy_u32 value = settings.game.*GAME_NUMBERS[index].field;
 		file << GAME_NUMBERS[index].key << '=' << value << '\n';

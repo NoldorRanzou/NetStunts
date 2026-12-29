@@ -1,6 +1,8 @@
 #ifndef STUNTS_NET_SESSION_H
 #define STUNTS_NET_SESSION_H
 
+#include "net_bans.h"
+#include "net_events.h"
 #include "net_motion.h"
 #include "net_options.h"
 #include "net_protocol.h"
@@ -23,6 +25,36 @@ enum NetSessionState {
 	NET_SESSION_JOINED,
 	NET_SESSION_WAITING_RETRY,
 	NET_SESSION_REFUSED,
+};
+
+/* Somebody in the room, for the commands of the host. */
+struct NetPerson {
+	/* From 1 to 8 for the players, by their slots, and then the spectators. */
+	legacy_u32 number;
+	std::string name;
+	/* Empty for the host and for the bots. */
+	std::string address;
+	/* Milliseconds of a trip to that computer and back. */
+	legacy_u32 ping;
+	bool bot;
+	bool spectator;
+};
+
+struct NetLogLine {
+	std::string text;
+	/* Only for the console of a dedicated server. */
+	bool detail;
+
+	NetLogLine(const std::string &line, bool is_detail) : text(line), detail(is_detail)
+	{
+	}
+};
+
+/* What somebody wrote to the room, starting with an exclamation mark. */
+struct NetRequest {
+	legacy_u32 number;
+	std::string name;
+	std::string text;
 };
 
 /* One room, seen from the host or from a client. Everything runs on the thread
@@ -69,6 +101,8 @@ class NetSession
 	/* The files are those of an added car, already in the store. */
 	void choose_car(const NetCarChoice &car, const std::vector<NetFileKey> &files);
 	void vote(legacy_u8 choice);
+	/* Write to everybody in the room. */
+	void say(const std::string &text);
 	/* True while the screen of this race must be open, to drive or to watch. */
 	bool showing(legacy_u16 race_id) const;
 	/* True while the local player drives in this race. */
@@ -110,7 +144,55 @@ class NetSession
 	/* A short line for the window title. */
 	std::string status() const;
 	/* Events since the last call, one line each. */
-	std::vector<std::string> take_log();
+	std::vector<NetLogLine> take_log();
+
+	/* The rest is only for the host. The rules are NULL in a client. */
+	NetRoomHost *host_rules()
+	{
+		return rules.get();
+	}
+	/* The room itself writes to everybody. */
+	void announce(const std::string &text);
+	/* Players and then spectators. */
+	std::vector<NetPerson> people() const;
+	/* Take somebody out of the room, who learns the reason. Returns false for the
+	 * host, the bots and the numbers that nobody has. */
+	bool expel(legacy_u32 number, legacy_u8 reason);
+	NetBans &bans()
+	{
+		return banned;
+	}
+	void set_room_name(const std::string &name);
+	/* An empty one lets everybody in. */
+	void set_password(const std::string &password);
+	bool has_password() const
+	{
+		return !settings.password.empty();
+	}
+	/* Zero for no limit. */
+	void set_max_ping(legacy_u32 milliseconds)
+	{
+		max_ping = milliseconds;
+	}
+	void set_max_spectators(legacy_u8 count)
+	{
+		max_spectators = count;
+	}
+	legacy_u8 spectator_limit() const
+	{
+		return max_spectators;
+	}
+	/* What the players asked for with their messages. */
+	std::vector<NetRequest> take_requests();
+	const NetOptions &options() const
+	{
+		return settings;
+	}
+	/* The connection of the room, whose port the list of rooms has to know. */
+	ENetHost *network()
+	{
+		return host;
+	}
 
 	private:
 	enum PeerStage {
@@ -121,14 +203,25 @@ class NetSession
 	};
 	struct PeerRecord {
 		PeerStage stage;
+		/* None for a spectator, who has a seat and a name instead. */
 		legacy_u8 slot;
+		legacy_u8 seat;
+		std::string name;
+		std::string address;
+		/* When it wrote its last lines, to stop those who write too much. */
+		legacy_u32 written_at;
+		legacy_u32 written;
+		/* Since when its connection is slower than what the host allows. */
+		enet_uint32 slow_since;
+		bool slow;
 		enet_uint32 connected_at;
 		/* Entered during a race, and still has to receive it. */
 		bool needs_race;
 		NetTransfer transfer;
 
 		PeerRecord()
-			: stage(PEER_UNUSED), slot(NET_HOST_SLOT), connected_at(0), needs_race(false)
+			: stage(PEER_UNUSED), slot(NET_NO_SLOT), seat(0), written_at(0), written(0),
+			  slow_since(0), slow(false), connected_at(0), needs_race(false)
 		{
 		}
 	};
@@ -169,7 +262,12 @@ class NetSession
 	NetRoomTimes times;
 	NetTransfer server_transfer;
 	std::vector<PeerRecord> peers;
-	std::vector<std::string> log;
+	NetBans banned;
+	NetRaceEvents events;
+	legacy_u32 max_ping;
+	legacy_u8 max_spectators;
+	std::vector<NetRequest> requests;
+	std::vector<NetLogLine> log;
 
 	NetSession(const NetSession &);
 	NetSession &operator=(const NetSession &);
@@ -177,6 +275,8 @@ class NetSession
 	bool open_host(std::string *error);
 	bool open_client(std::string *error);
 	void set_state(NetSessionState state);
+	void write_log(const std::string &line);
+	void write_detail(const std::string &line);
 	void clear_room();
 	void log_changes(const NetRoom &before, const NetRoom &after);
 	void log_results(const NetRoom &before, const NetRoom &after);
@@ -204,6 +304,16 @@ class NetSession
 	void host_receive(ENetPeer *peer, const ENetPacket *packet);
 	void host_greet(ENetPeer *peer, const NetMessage &hello);
 	bool host_player_message(PeerRecord *record, const NetMessage &message);
+	legacy_u8 host_door(const std::string &address, const NetMessage &hello) const;
+	legacy_u8 count_spectators() const;
+	legacy_u8 free_seat() const;
+	void log_votes(const NetRoom &before, const NetRoom &after);
+	static legacy_u32 number_of(const PeerRecord &record);
+	void host_chat(PeerRecord *record, const std::string &text);
+	void host_spread_chat(legacy_u32 number, legacy_u8 slot, const std::string &name,
+						  const std::string &text);
+	void host_watch_race();
+	void drop_slow_peers();
 	void host_peer_left(ENetPeer *peer);
 	void client_event(const ENetEvent &event);
 	void client_receive(const ENetPacket *packet);

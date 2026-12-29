@@ -8,8 +8,8 @@
 
 static const size_t NET_SETTINGS_PORT_LENGTH = 5U;
 static const size_t NET_SETTINGS_ADDRESS_LENGTH = 63U;
-/* Enough for any of the texts and its end mark. */
-static const size_t NET_SETTINGS_TEXT_SIZE = 64U;
+/* Enough for any text of the online screens and its end mark. */
+static const size_t NET_SETTINGS_TEXT_SIZE = 96U;
 
 /* What the online screen remembers from one day to the next. */
 struct NetSettings {
@@ -18,6 +18,12 @@ struct NetSettings {
 	std::string port;
 	std::string address;
 	NET_STUNTS_GAME game;
+	/* Where the public list of rooms is. Only the file can change it. */
+	std::string master;
+	/* Show the own rooms in that list. */
+	bool listed;
+	/* Look for new versions of the program. */
+	bool updates;
 
 	NetSettings();
 };

@@ -35,9 +35,9 @@ class Writer
 		}
 	}
 
-	void text(const std::string &value)
+	void text(const std::string &value, size_t limit = NET_MAX_TEXT_LENGTH)
 	{
-		std::string clean = net_clean_text(value);
+		std::string clean = net_clean_text(value, limit);
 		u8(static_cast<legacy_u8>(clean.size()));
 		bytes.insert(bytes.end(), clean.begin(), clean.end());
 	}
@@ -80,6 +80,7 @@ class Writer
 		u8(value.braking);
 		u8(value.crash);
 		u8(value.sounds);
+		u8(value.touched);
 		u8(value.lap);
 		u32(value.progress);
 	}
@@ -91,6 +92,7 @@ class Writer
 		u8(value.laps);
 		u8(value.minutes);
 		u8(value.bots);
+		u8(value.host_picks);
 	}
 
 	void car(const NetCarChoice &choice)
@@ -152,6 +154,16 @@ class Reader
 		return value;
 	}
 
+	/* The same, for somebody who may not have one. */
+	legacy_u8 optional_slot()
+	{
+		legacy_u8 value = u8();
+		if (value >= NET_MAX_PLAYERS && value != NET_NO_SLOT) {
+			valid = false;
+		}
+		return value;
+	}
+
 	legacy_u16 u16()
 	{
 		return static_cast<legacy_u16>(number(LEGACY_WORD_BYTES));
@@ -191,6 +203,7 @@ class Reader
 		value.braking = u8();
 		value.crash = u8();
 		value.sounds = u8();
+		value.touched = below(NET_MAX_PLAYERS + 1U);
 		value.lap = u8();
 		value.progress = u32();
 		return value;
@@ -204,6 +217,7 @@ class Reader
 		value.laps = below(NET_STUNTS_MAX_LAPS + 1U);
 		value.minutes = below(NET_STUNTS_MAX_MINUTES + 1U);
 		value.bots = below(NET_STUNTS_MAX_BOTS + 1U);
+		value.host_picks = u8();
 		return value;
 	}
 
@@ -217,10 +231,10 @@ class Reader
 		return value;
 	}
 
-	std::string text(bool may_be_empty = false)
+	std::string text(bool may_be_empty = false, size_t limit = NET_MAX_TEXT_LENGTH)
 	{
-		std::string value = characters(NET_MAX_TEXT_LENGTH);
-		if ((value.empty() && !may_be_empty) || value != net_clean_text(value)) {
+		std::string value = characters(limit);
+		if ((value.empty() && !may_be_empty) || value != net_clean_text(value, limit)) {
 			valid = false;
 		}
 		return value;
@@ -346,6 +360,7 @@ void write_room(Writer *writer, const NetRoom &room)
 	}
 	writer->u8(room.winner);
 	writer->u8(room.winner_slot);
+	writer->u8(room.spectators);
 	writer->u8(static_cast<legacy_u8>(room.players.size()));
 	for (size_t index = 0; index < room.players.size(); ++index) {
 		const NetPlayer &player = room.players[index];
@@ -376,9 +391,9 @@ bool read_room(Reader *reader, NetRoom *room)
 		room->proposals.push_back(reader->text());
 	}
 	room->winner = reader->u8();
-	room->winner_slot = reader->u8();
-	if ((room->winner != NET_VOTE_NONE && room->winner >= room->proposals.size()) ||
-		(room->winner_slot != NET_NO_SLOT && room->winner_slot >= NET_MAX_PLAYERS)) {
+	room->winner_slot = reader->optional_slot();
+	room->spectators = reader->below(NET_MAX_SPECTATORS + 1U);
+	if (room->winner != NET_VOTE_NONE && room->winner >= room->proposals.size()) {
 		return false;
 	}
 	legacy_u8 count = reader->u8();
@@ -431,6 +446,8 @@ NetBytes net_message_encode(const NetMessage &message)
 			writer.u32(NET_PROTOCOL_MAGIC);
 			writer.u16(message.version);
 			writer.text(message.text);
+			writer.text(message.password);
+			writer.u8(message.slot == NET_NO_SLOT);
 			break;
 		case NET_MESSAGE_WELCOME:
 			writer.u8(message.slot);
@@ -482,6 +499,11 @@ NetBytes net_message_encode(const NetMessage &message)
 			writer.u8(message.slot);
 			writer.pose(message.pose);
 			break;
+		case NET_MESSAGE_CHAT:
+			writer.u8(message.slot);
+			writer.text(message.text);
+			writer.text(message.chat, NET_MAX_CHAT_LENGTH);
+			break;
 	}
 	return writer.bytes;
 }
@@ -501,9 +523,11 @@ bool net_message_decode(const legacy_u8 *data, size_t size, NetMessage *message)
 				return true;
 			}
 			message->text = reader.text();
+			message->password = reader.text(true);
+			message->slot = reader.u8() != 0 ? NET_NO_SLOT : 0U;
 			break;
 		case NET_MESSAGE_WELCOME:
-			message->slot = reader.slot();
+			message->slot = reader.optional_slot();
 			message->text = reader.text();
 			break;
 		case NET_MESSAGE_REFUSED:
@@ -553,6 +577,11 @@ bool net_message_decode(const legacy_u8 *data, size_t size, NetMessage *message)
 			message->slot = reader.slot();
 			message->pose = reader.pose();
 			break;
+		case NET_MESSAGE_CHAT:
+			message->slot = reader.optional_slot();
+			message->text = reader.text(true);
+			message->chat = reader.text(false, NET_MAX_CHAT_LENGTH);
+			break;
 		default:
 			return false;
 	}
@@ -572,7 +601,7 @@ std::string net_time_text(legacy_u32 frames, legacy_u8 frame_rate)
 	return text;
 }
 
-std::string net_clean_text(const std::string &text)
+std::string net_clean_text(const std::string &text, size_t limit)
 {
 	std::string clean;
 	for (size_t index = 0; index < text.size(); ++index) {
@@ -587,7 +616,7 @@ std::string net_clean_text(const std::string &text)
 		if (character == TEXT_FIRST && clean.empty()) {
 			continue;
 		}
-		if (clean.size() == NET_MAX_TEXT_LENGTH) {
+		if (clean.size() == limit) {
 			break;
 		}
 		clean += character;

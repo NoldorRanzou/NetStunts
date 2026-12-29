@@ -1,17 +1,30 @@
 #ifndef STUNTS_NET_CLIENT_H
 #define STUNTS_NET_CLIENT_H
 
+#include "net_announcer.h"
+#include "net_commands.h"
 #include "net_session.h"
+#include "net_votes.h"
 #include <deque>
 #include <map>
 #include <string>
 
-static const size_t NET_VISIBLE_MESSAGES = 5U;
+/* Lines that wait for the race, and lines that the room can show again. */
+static const size_t NET_PENDING_NOTICES = 5U;
+static const size_t NET_KEPT_MESSAGES = 60U;
 
 /* What the C interface and the lobby screen share. */
 struct NetClient {
 	NetSession session;
+	/* These two only work for the host. */
+	NetCommands commands;
+	NetVotes votes;
+	NetAnnouncer announcer;
 	std::vector<NetFileKey> tracks;
+	/* What -track asked for, until the tracks are there. */
+	std::string first_track;
+	/* The room has its tracks and its options, so others can know about it. */
+	bool prepared;
 	std::vector<NetFileKey> car_files;
 	std::map<std::string, std::string> car_names;
 	/* The last things that happened, newest at the end. */
@@ -19,10 +32,18 @@ struct NetClient {
 	/* Those that the screen of the race has not shown yet. */
 	std::deque<std::string> notices;
 
-	explicit NetClient(const std::string &download_directory) : session(download_directory)
+	/* Counts the messages, to know when there is a new one. */
+	legacy_u32 message_count;
+
+	explicit NetClient(const std::string &download_directory)
+		: session(download_directory), commands(&session), votes(&session, &commands),
+		  prepared(false), message_count(0)
 	{
 	}
 };
+
+/* Send a line to the room. The host can also write commands after a slash. */
+void net_client_say(const std::string &text);
 
 /* NULL while the game is offline. */
 NetClient *net_client();

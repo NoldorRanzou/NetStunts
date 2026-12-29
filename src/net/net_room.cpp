@@ -35,12 +35,22 @@ bool has_more_points(const NetPlayer &left, const NetPlayer &right)
 	return left.points > right.points;
 }
 
-std::string track_title(const NetFileKey &track)
+std::string uppercase(std::string text)
 {
-	return net_clean_text(track.name.substr(0, track.name.find('.')));
+	for (size_t index = 0; index < text.size(); ++index) {
+		if (text[index] >= 'a' && text[index] <= 'z') {
+			text[index] = static_cast<legacy_char>(text[index] - 'a' + 'A');
+		}
+	}
+	return text;
 }
 
 } // namespace
+
+std::string net_track_title(const NetFileKey &track)
+{
+	return net_clean_text(track.name.substr(0, track.name.find('.')));
+}
 
 std::vector<NetPlayer> net_ranking(const NetRoom &room)
 {
@@ -62,8 +72,8 @@ std::vector<NetPlayer> net_points_ranking(const NetRoom &room)
 }
 
 NetRoomHost::NetRoomHost(legacy_u32 seed, const NetRoomTimes &phase_times)
-	: times(phase_times), random(seed), last_update(0),
-	  phase_started(0), phase_length(0), changed(true)
+	: times(phase_times), dedicated(false), random(seed), last_update(0), phase_started(0),
+	  phase_length(0), changed(true)
 {
 }
 
@@ -80,11 +90,59 @@ void NetRoomHost::set_race_settings(legacy_u16 rules, legacy_u8 frame_rate)
 
 void NetRoomHost::set_game(const NET_STUNTS_GAME &game)
 {
+	bool other_choice = game.host_picks != current.game.host_picks;
 	if (game.mode != current.game.mode) {
 		clear_points();
 	}
 	current.game = game;
 	changed = true;
+	if (other_choice && current.phase == NET_PHASE_VOTING) {
+		begin_waiting_or_voting();
+	}
+}
+
+void NetRoomHost::set_dedicated()
+{
+	dedicated = true;
+}
+
+void NetRoomHost::set_spectators(legacy_u8 count)
+{
+	changed = changed || current.spectators != count;
+	current.spectators = count;
+}
+
+std::string NetRoomHost::pick_track(const std::string &name)
+{
+	std::string wanted = uppercase(name);
+	for (size_t index = 0; index < tracks.size(); ++index) {
+		if (wanted == tracks[index].name || wanted == net_track_title(tracks[index])) {
+			picked = tracks[index];
+			if (current.phase == NET_PHASE_VOTING) {
+				begin_waiting_or_voting();
+			}
+			return net_track_title(tracks[index]);
+		}
+	}
+	return std::string();
+}
+
+void NetRoomHost::hurry()
+{
+	/* The next update sees that the time is over. */
+	if (phase_length != 0 && current.phase != NET_PHASE_RACING) {
+		phase_length = 1U;
+		changed = true;
+	}
+}
+
+bool NetRoomHost::end_race()
+{
+	if (current.phase != NET_PHASE_RACING) {
+		return false;
+	}
+	begin_results();
+	return true;
 }
 
 void NetRoomHost::clear_points()
@@ -153,16 +211,22 @@ void NetRoomHost::leave(legacy_u8 slot)
 	}
 }
 
-/* Each player after the host replaces one bot. Bots take the last places, so
- * those who arrive get the first ones. */
-void NetRoomHost::change_bots()
+size_t NetRoomHost::count_people() const
 {
 	size_t people = 0;
 	for (size_t index = 0; index < current.players.size(); ++index) {
 		people += current.players[index].bot ? 0U : 1U;
 	}
+	return people;
+}
+
+/* Each player after the first one replaces one bot. Bots take the last places, so
+ * those who arrive get the first ones. */
+void NetRoomHost::change_bots()
+{
+	size_t people = count_people();
 	size_t bots_and_host = current.game.bots + 1U;
-	size_t wanted = bots_and_host > people ? bots_and_host - people : 0;
+	size_t wanted = people != 0 && bots_and_host > people ? bots_and_host - people : 0;
 	size_t count = current.players.size() - people;
 	for (legacy_u8 slot = 1; slot < NET_MAX_PLAYERS && count > wanted; ++slot) {
 		if (is_bot(slot)) {
@@ -194,7 +258,7 @@ void NetRoomHost::update_bots()
 			continue;
 		}
 		if (current.phase == NET_PHASE_VOTING && player.vote == NET_VOTE_NONE) {
-			player.vote = NET_VOTE_RANDOM;
+			player.vote = current.track_picked() ? 0U : NET_VOTE_RANDOM;
 			changed = true;
 		}
 		ready(player.slot, current.race_id);
@@ -300,6 +364,12 @@ bool NetRoomHost::race_decided() const
 void NetRoomHost::update(legacy_u32 now, NetFileStore *store)
 {
 	last_update = now;
+	if (dedicated && current.phase != NET_PHASE_WAITING && count_people() == 0) {
+		/* The bots leave with the last player. */
+		begin_waiting_or_voting();
+		change_bots();
+		begin_waiting_or_voting();
+	}
 	/* Their places change only between races. */
 	if (current.phase == NET_PHASE_WAITING || current.phase == NET_PHASE_VOTING) {
 		change_bots();
@@ -432,8 +502,47 @@ void NetRoomHost::begin_waiting_or_voting()
 	}
 }
 
+/* The track that the host chose, or else the one after the last one. */
+NetFileKey NetRoomHost::next_pick() const
+{
+	if (!picked.name.empty()) {
+		return picked;
+	}
+	return track_after(last_track);
+}
+
+NetFileKey NetRoomHost::track_after(const std::string &name) const
+{
+	for (size_t index = 0; index < tracks.size(); ++index) {
+		if (tracks[index].name == name) {
+			return tracks[(index + 1U) % tracks.size()];
+		}
+	}
+	return tracks[0];
+}
+
+std::string NetRoomHost::following_track()
+{
+	return current.game.host_picks != 0 ? track_after(next_pick().name).name
+										: tracks[pick(tracks.size())].name;
+}
+
+void NetRoomHost::propose(const NetFileKey &track)
+{
+	proposed.push_back(track);
+	current.proposals.push_back(net_track_title(track));
+}
+
 void NetRoomHost::begin_voting()
 {
+	if (current.game.host_picks != 0 || !picked.name.empty()) {
+		proposed.clear();
+		current.proposals.clear();
+		propose(next_pick());
+		current.winner = 0;
+		set_phase(NET_PHASE_VOTING, times.voting);
+		return;
+	}
 	/* Tracks of the last races take part only if there are not enough others. */
 	std::vector<NetFileKey> fresh;
 	std::vector<NetFileKey> repeated;
@@ -447,8 +556,7 @@ void NetRoomHost::begin_voting()
 	while (proposed.size() < NET_PROPOSAL_COUNT && !(fresh.empty() && repeated.empty())) {
 		std::vector<NetFileKey> &source = fresh.empty() ? repeated : fresh;
 		size_t chosen = pick(source.size());
-		proposed.push_back(source[chosen]);
-		current.proposals.push_back(track_title(source[chosen]));
+		propose(source[chosen]);
 		source.erase(source.begin() +
 					 static_cast<std::vector<NetFileKey>::difference_type>(chosen));
 	}
@@ -472,11 +580,17 @@ void NetRoomHost::begin_draw()
 		begin_waiting_or_voting();
 		return;
 	}
-	/* Drawing one ballot gives each track a chance equal to its votes. */
-	const NetPlayer &lucky = *racers[pick(racers.size())];
-	current.winner_slot = lucky.slot;
-	current.winner =
-		lucky.vote == NET_VOTE_RANDOM ? static_cast<legacy_u8>(pick(proposed.size())) : lucky.vote;
+	bool drawn = !current.track_picked();
+	if (drawn) {
+		/* Drawing one ballot gives each track a chance equal to its votes. */
+		const NetPlayer &lucky = *racers[pick(racers.size())];
+		current.winner_slot = lucky.slot;
+		current.winner = lucky.vote == NET_VOTE_RANDOM
+							 ? static_cast<legacy_u8>(pick(proposed.size()))
+							 : lucky.vote;
+	}
+	picked = NetFileKey();
+	last_track = proposed[current.winner].name;
 	recent.push_back(proposed[current.winner].name);
 	if (recent.size() > RECENT_TRACKS) {
 		recent.erase(recent.begin());
@@ -485,7 +599,7 @@ void NetRoomHost::begin_draw()
 	if (current.game.mode == NET_STUNTS_CUP) {
 		++current.cup_race;
 	}
-	set_phase(NET_PHASE_DRAW, times.draw);
+	set_phase(NET_PHASE_DRAW, drawn ? times.draw : times.picked);
 }
 
 void NetRoomHost::begin_loading()

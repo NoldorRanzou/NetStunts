@@ -14,7 +14,7 @@
  * memory, so different platforms understand each other. Raise the version
  * whenever a message changes. */
 static const legacy_u32 NET_PROTOCOL_MAGIC = 0x4C4E5453UL; /* "STNL" */
-static const legacy_u16 NET_PROTOCOL_VERSION = 4U;
+static const legacy_u16 NET_PROTOCOL_VERSION = 5U;
 
 static const legacy_u8 NET_CHANNEL_RACE = 0U;
 static const legacy_u8 NET_CHANNEL_LOBBY = 1U;
@@ -23,6 +23,8 @@ static const legacy_u8 NET_CHANNEL_COUNT = 2U;
 static const legacy_u8 NET_MAX_PLAYERS = 8U;
 static const legacy_u8 NET_HOST_SLOT = 0U;
 static const size_t NET_MAX_TEXT_LENGTH = 24U;
+static const size_t NET_MAX_CHAT_LENGTH = 80U;
+static const legacy_u8 NET_MAX_SPECTATORS = 8U;
 
 static const size_t NET_PROPOSAL_COUNT = 3U;
 /* Votes below the number of proposals choose one of them. */
@@ -51,15 +53,25 @@ enum NetMessageType {
 	/* Client to host, which repeats it to the others: one car, many times each
 	 * second. The only message of the race channel, where some get lost. */
 	NET_MESSAGE_POSE = 11,
+	/* A line for everybody. The host adds who wrote it, or leaves the name empty
+	 * when the room itself speaks. */
+	NET_MESSAGE_CHAT = 12,
 };
 
 enum NetRefusal {
 	NET_REFUSAL_VERSION = 1,
 	NET_REFUSAL_FULL = 2,
+	NET_REFUSAL_BANNED = 3,
+	/* Sent also to somebody who is already inside, and must leave. */
+	NET_REFUSAL_KICKED = 4,
+	NET_REFUSAL_PASSWORD = 5,
+	NET_REFUSAL_PING = 6,
 };
 
 enum NetPhase {
 	NET_PHASE_WAITING = 0,
+	/* If the host chose the track, it is already the winner and a vote for it
+	 * only means that the player is ready. */
 	NET_PHASE_VOTING = 1,
 	NET_PHASE_DRAW = 2,
 	NET_PHASE_LOADING = 3,
@@ -129,16 +141,22 @@ struct NetRoom {
 	/* From the draw on: the track, and the player whose vote was drawn. */
 	legacy_u8 winner;
 	legacy_u8 winner_slot;
+	/* How many people only watch. */
+	legacy_u8 spectators;
 	/* In slot order. */
 	std::vector<NetPlayer> players;
 
 	NetRoom()
 		: phase(NET_PHASE_WAITING), seconds_left(0), race_id(0), race_clock(0), game(),
-		  cup_race(0), winner(NET_VOTE_NONE), winner_slot(NET_NO_SLOT)
+		  cup_race(0), winner(NET_VOTE_NONE), winner_slot(NET_NO_SLOT), spectators(0)
 	{
 	}
 	const NetPlayer *player(legacy_u8 slot) const;
 	NetPlayer *player(legacy_u8 slot);
+	bool track_picked() const
+	{
+		return phase == NET_PHASE_VOTING && winner != NET_VOTE_NONE;
+	}
 };
 
 /* A file of an added car, and who drives that car: one bit for each slot. */
@@ -184,9 +202,12 @@ struct NetRace {
 struct NetMessage {
 	legacy_u8 type;
 	legacy_u16 version;
+	/* Without a slot, it belongs to somebody who only watches. */
 	legacy_u8 slot;
 	legacy_u8 refusal;
 	std::string text;
+	std::string password;
+	std::string chat;
 	NetRoom room;
 	NetCarChoice car;
 	legacy_u8 vote;
@@ -215,6 +236,6 @@ bool net_message_decode(const legacy_u8 *data, size_t size, NetMessage *message)
 std::string net_time_text(legacy_u32 frames, legacy_u8 frame_rate);
 
 /* Keep printable ASCII, replace the rest, trim spaces and limit the length. */
-std::string net_clean_text(const std::string &text);
+std::string net_clean_text(const std::string &text, size_t limit = NET_MAX_TEXT_LENGTH);
 
 #endif

@@ -1,8 +1,11 @@
 #include "NetStunts.h"
 #include "net_client.h"
+#include "net_console.h"
 #include "net_options.h"
 #include "net_settings.h"
+#include "net_update.h"
 #include <stdio.h>
+#include <sstream>
 
 namespace
 {
@@ -11,26 +14,117 @@ const legacy_u32 MS_PER_SECOND = 1000U;
 const legacy_char TITLE_PREFIX[] = "NetStunts - ";
 /* Inside the directory with the game data. */
 const legacy_char DOWNLOAD_DIRECTORY[] = "online";
+/* The options and the events of a dedicated server, in the same place. */
+const legacy_char SERVER_CONFIG[] = "server.cfg";
+const legacy_char SERVER_LOG[] = "server.log";
+const legacy_char COMMAND_MARK = '/';
 
 NetClient *client;
 std::string window_title;
+bool server_program;
+
+bool is_dedicated()
+{
+	return client != NULL && client->session.options().dedicated;
+}
+
+void show_message(const std::string &line)
+{
+	client->messages.push_back(line);
+	++client->message_count;
+	if (client->messages.size() > NET_KEPT_MESSAGES) {
+		client->messages.pop_front();
+	}
+}
 
 void take_messages()
 {
-	std::vector<std::string> lines = client->session.take_log();
+	std::vector<NetLogLine> lines = client->session.take_log();
 	for (size_t index = 0; index < lines.size(); ++index) {
-		printf("[net] %s\n", lines[index].c_str());
-		client->messages.push_back(lines[index]);
-		if (client->messages.size() > NET_VISIBLE_MESSAGES) {
-			client->messages.pop_front();
+		const std::string &line = lines[index].text;
+		if (is_dedicated()) {
+			net_console_write(line);
+		} else {
+			printf("[net] %s\n", line.c_str());
 		}
-		client->notices.push_back(lines[index]);
-		if (client->notices.size() > NET_VISIBLE_MESSAGES) {
+		if (lines[index].detail) {
+			continue;
+		}
+		show_message(line);
+		client->notices.push_back(line);
+		if (client->notices.size() > NET_PENDING_NOTICES) {
 			client->notices.pop_front();
 		}
 	}
 	if (!lines.empty()) {
 		fflush(stdout);
+	}
+}
+
+/* What the public list of rooms says about this one. */
+NetRoomInfo room_info()
+{
+	const NetSession &session = client->session;
+	const NetRoom &room = session.view();
+	NetRoomInfo info;
+	info.version = NET_PROTOCOL_VERSION;
+	info.mode = room.game.mode;
+	info.name = session.room();
+	if (session.options().nukemnet) {
+		info.source = NET_SOURCE_NUKEMNET;
+	} else if (is_dedicated()) {
+		info.source = NET_SOURCE_DEDICATED;
+	}
+	for (size_t index = 0; index < room.players.size(); ++index) {
+		++(room.players[index].bot ? info.bots : info.players);
+	}
+	info.max_players = NET_MAX_PLAYERS;
+	info.spectators = room.spectators;
+	info.has_password = session.has_password();
+	info.playing = room.phase >= NET_PHASE_LOADING && room.phase <= NET_PHASE_RACING;
+	if (room.winner < room.proposals.size()) {
+		info.track = room.proposals[room.winner];
+	}
+	return info;
+}
+
+void update_announcer()
+{
+	if (!client->prepared || client->session.host_rules() == NULL ||
+		client->session.options().local) {
+		return;
+	}
+	client->announcer.update(room_info(), client->commands.in_list, enet_time_get());
+	std::string news = client->announcer.take_news();
+	if (!news.empty()) {
+		net_stunts_report(news.c_str());
+	}
+}
+
+void write_answers(const std::vector<std::string> &lines)
+{
+	for (size_t index = 0; index < lines.size(); ++index) {
+		net_console_write(lines[index]);
+	}
+}
+
+void read_console()
+{
+	std::string line;
+	while (net_console_read(&line)) {
+		std::vector<std::string> answer = client->commands.run(line);
+		/* What the command did goes before what it says. */
+		take_messages();
+		write_answers(answer);
+	}
+}
+
+/* A command of the options of the program. */
+void run_own_command(const std::string &line)
+{
+	std::vector<std::string> answer = client->commands.run(line);
+	for (size_t index = 0; index < answer.size(); ++index) {
+		net_stunts_report(answer[index].c_str());
 	}
 }
 
@@ -71,13 +165,54 @@ bool net_client_open(const NetOptions &options, const NET_STUNTS_GAME &game, std
 		net_stunts_stop();
 		return false;
 	}
+	if (!options.track.empty()) {
+		NET_STUNTS_GAME picking = game;
+		picking.host_picks = 1U;
+		client->session.set_game(picking);
+		client->first_track = options.track;
+	}
+	NetSettings settings = net_settings_load();
+	client->commands.in_list = settings.listed;
+	if (options.mode == NET_MODE_HOST && !options.local) {
+		client->announcer.open(client->session.network(), settings.master);
+	}
+	if (options.dedicated) {
+		net_console_open();
+		net_console_log_to(SERVER_LOG);
+		client->commands.votes_allowed = true;
+	}
 	take_messages();
 	return true;
+}
+
+void net_client_say(const std::string &text)
+{
+	if (client == NULL || text.empty()) {
+		return;
+	}
+	if (text[0] != COMMAND_MARK) {
+		client->session.say(text);
+		return;
+	}
+	if (client->session.host_rules() == NULL) {
+		show_message("Only the host can use commands.");
+		return;
+	}
+	std::vector<std::string> answer = client->commands.run(text.substr(1U));
+	for (size_t index = 0; index < answer.size(); ++index) {
+		show_message(answer[index]);
+	}
+}
+
+void net_stunts_set_server_program(void)
+{
+	server_program = true;
 }
 
 legacy_int net_stunts_start(legacy_int *argc, legacy_char **argv)
 {
 	NetOptions options;
+	options.dedicated = server_program;
 	std::string error;
 	if (!net_options_parse(argc, argv, &options, &error)) {
 		return fail(error);
@@ -91,10 +226,106 @@ legacy_int net_stunts_start(legacy_int *argc, legacy_char **argv)
 
 void net_stunts_update(void)
 {
-	if (client != NULL) {
-		client->session.update();
-		take_messages();
+	if (client == NULL) {
+		return;
 	}
+	client->session.update();
+	client->votes.update(enet_time_get());
+	update_announcer();
+	take_messages();
+	if (is_dedicated()) {
+		read_console();
+	}
+}
+
+void net_stunts_tracks_ready(void)
+{
+	if (client == NULL || client->session.host_rules() == NULL) {
+		return;
+	}
+	if (is_dedicated()) {
+		write_answers(client->commands.run_file(SERVER_CONFIG));
+		std::ostringstream text;
+		text << client->tracks.size() << " tracks. Write HELP to see the commands.";
+		net_console_write(text.str());
+	}
+	const std::vector<std::string> &commands = client->session.options().commands;
+	for (size_t index = 0; index < commands.size(); ++index) {
+		run_own_command(commands[index]);
+	}
+	if (!client->first_track.empty()) {
+		run_own_command("TRACK " + client->first_track);
+		client->first_track.clear();
+	}
+	client->prepared = true;
+	take_messages();
+}
+
+legacy_int net_stunts_dedicated(void)
+{
+	return is_dedicated();
+}
+
+legacy_int net_stunts_wants_video(void)
+{
+	return !is_dedicated() || client->session.options().video;
+}
+
+legacy_int net_stunts_wants_audio(void)
+{
+	return !is_dedicated() || client->session.options().audio;
+}
+
+legacy_int net_stunts_next_request(struct NET_STUNTS_REQUEST *request)
+{
+	return client != NULL && client->commands.take_request(request);
+}
+
+void net_stunts_say(const legacy_char *text)
+{
+	net_client_say(text);
+}
+
+void net_stunts_report(const legacy_char *text)
+{
+	if (is_dedicated()) {
+		net_console_write(text);
+	} else if (client != NULL) {
+		show_message(text);
+	}
+}
+
+legacy_int net_stunts_supervise(legacy_int *result)
+{
+	return net_update_supervise(result);
+}
+
+void net_stunts_start_updates(void)
+{
+	net_update_start(net_settings_load().updates);
+}
+
+legacy_int net_stunts_install_update(void)
+{
+	return client == NULL && net_update_install();
+}
+
+legacy_int net_stunts_update_server(legacy_int *result)
+{
+	if (!is_dedicated()) {
+		return 0;
+	}
+	std::string line = net_update_take_news();
+	if (!line.empty()) {
+		net_console_write(line);
+	}
+	const std::vector<NetPerson> people = client->session.people();
+	bool empty = true;
+	for (size_t index = 0; index < people.size(); ++index) {
+		empty = empty && people[index].bot;
+	}
+	*result = NET_UPDATE_RESTART;
+	return net_update_server(empty, enet_time_get());
 }
 
 const legacy_char *net_stunts_changed_title(void)
@@ -271,13 +502,17 @@ legacy_int net_stunts_get_race(struct NET_STUNTS_RACE *race)
 	NetSession &session = client->session;
 	client->notices.clear();
 	const NetRace &source = session.race();
-	const NetCarChoice &car = session.view().player(session.local_slot())->car;
+	const NetPlayer *self = session.view().player(session.local_slot());
+	NetCarChoice car;
+	if (self != NULL) {
+		car = self->car;
+	}
 	race->id = source.id;
 	race->rules = source.rules;
 	race->frame_rate = source.frame_rate;
 	race->material = car.material;
 	race->transmission = car.transmission;
-	race->grid_place = source.grid_place(session.local_slot());
+	race->grid_place = self != NULL ? source.grid_place(self->slot) : 0;
 	race->watching = !session.racing(source.id);
 	race->game = source.game;
 	return copy_text(car.id, race->car_id, sizeof(race->car_id)) &&

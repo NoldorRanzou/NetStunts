@@ -134,6 +134,11 @@ legacy_s8 run_menu(void)
 	mmgr_free(resource);
 
 	for (;;) {
+#ifdef RESTUNTS_ONLINE
+		if (online_state.idle != 0) {
+			online_state.idle();
+		}
+#endif
 #ifdef RESTUNTS_SDL3
 		if (frame_renderer_status_expire_idle() != 0) {
 			previous = MAIN_MENU_NO_SELECTION;

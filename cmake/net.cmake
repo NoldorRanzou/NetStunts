@@ -17,15 +17,48 @@ else()
         HAS_GETNAMEINFO=1 HAS_INET_PTON=1 HAS_INET_NTOP=1 HAS_MSGHDR_FLAGS=1 HAS_SOCKLEN_T=1)
 endif()
 
+# The automatic updates look for the packages of this version or a later one in
+# the releases of a repository of GitHub. Without it, there are no updates.
+set(NETSTUNTS_VERSION 0.5)
+set(NETSTUNTS_REPOSITORY "" CACHE STRING "Owner and name of the repository with the releases")
+set(NETSTUNTS_UPDATE_TEST "" CACHE STRING "Address that replaces GitHub in a test of the updates")
+mark_as_advanced(NETSTUNTS_UPDATE_TEST)
+
 set(net_directory "${CMAKE_SOURCE_DIR}/src/net")
 add_library(restunts_net STATIC ${net_directory}/NetStunts.cpp ${net_directory}/net_options.cpp
-    ${net_directory}/net_files.cpp ${net_directory}/net_motion.cpp
-    ${net_directory}/net_protocol.cpp
+    ${net_directory}/net_announcer.cpp ${net_directory}/net_bans.cpp
+    ${net_directory}/net_browser.cpp ${net_directory}/net_commands.cpp
+    ${net_directory}/net_console.cpp ${net_directory}/net_events.cpp
+    ${net_directory}/net_files.cpp ${net_directory}/net_master.cpp
+    ${net_directory}/net_motion.cpp
+    ${net_directory}/net_protocol.cpp ${net_directory}/net_release.cpp
+    ${net_directory}/net_rooms.cpp ${net_directory}/net_update.cpp
     ${net_directory}/net_room.cpp ${net_directory}/net_session.cpp
-    ${net_directory}/net_settings.cpp ${net_directory}/net_transfer.cpp)
+    ${net_directory}/net_session_host.cpp
+    ${net_directory}/net_settings.cpp ${net_directory}/net_transfer.cpp
+    ${net_directory}/net_votes.cpp)
 target_link_libraries(restunts_net PUBLIC restunts_enet)
+target_compile_definitions(restunts_net PRIVATE NETSTUNTS_VERSION="${NETSTUNTS_VERSION}"
+    NETSTUNTS_WIDE_VERSION=L"${NETSTUNTS_VERSION}"
+    NETSTUNTS_REPOSITORY="${NETSTUNTS_REPOSITORY}")
+if(NETSTUNTS_UPDATE_TEST)
+    target_compile_definitions(restunts_net PRIVATE
+        NETSTUNTS_UPDATE_TEST="${NETSTUNTS_UPDATE_TEST}")
+endif()
+if(WIN32)
+    target_link_libraries(restunts_net PUBLIC winhttp bcrypt)
+endif()
 target_compile_options(restunts_net PRIVATE -fsigned-char -Wall -Wextra)
 set_target_properties(restunts_net PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)
+
+add_executable(restunts_master ${CMAKE_SOURCE_DIR}/src/master/main.cpp)
+target_link_libraries(restunts_master PRIVATE restunts_net)
+target_compile_options(restunts_master PRIVATE -fsigned-char -Wall -Wextra)
+set_target_properties(restunts_master PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON
+    OUTPUT_NAME NetStunts-Master)
+if(MINGW)
+    target_link_options(restunts_master PRIVATE -static)
+endif()
 
 # The screen of the room is separate, so the network can be tested without SDL.
 set(imgui_directory "${CMAKE_SOURCE_DIR}/third_party/imgui")
@@ -39,7 +72,8 @@ target_compile_definitions(restunts_imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTION
     IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS IMGUI_DISABLE_DEFAULT_FONT_BITMAP
     IMGUI_DISABLE_DEFAULT_SHELL_FUNCTIONS)
 target_link_libraries(restunts_imgui PUBLIC SDL3::SDL3)
-add_library(restunts_lobby STATIC ${net_directory}/net_lobby.cpp)
+add_library(restunts_lobby STATIC ${net_directory}/net_lobby.cpp ${net_directory}/net_menu.cpp
+    ${net_directory}/net_screen.cpp)
 target_link_libraries(restunts_lobby PUBLIC restunts_imgui restunts_net)
 target_compile_options(restunts_lobby PRIVATE -fsigned-char -Wall -Wextra)
 set_target_properties(restunts_imgui restunts_lobby PROPERTIES
@@ -48,15 +82,25 @@ set_target_properties(restunts_imgui restunts_lobby PROPERTIES
 if(WIN32)
     set_target_properties(restunts PROPERTIES OUTPUT_NAME NetStunts)
 endif()
-target_sources(restunts PRIVATE ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3/online.c
-    ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3/online_race.c
-    ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3/online_bots.c
-    ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3/online_rivals.c
-    ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3/online_route.c
-    ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3/online_hud.c)
+set(online_directory ${CMAKE_SOURCE_DIR}/src/restunts/platform/sdl3)
+target_sources(restunts PRIVATE ${online_directory}/online.c ${online_directory}/online_bots.c
+    ${online_directory}/online_chat.c ${online_directory}/online_director.c
+    ${online_directory}/online_hud.c ${online_directory}/online_race.c
+    ${online_directory}/online_rivals.c ${online_directory}/online_route.c
+    ${online_directory}/online_server.c)
 target_link_libraries(restunts PRIVATE restunts_lobby)
 # The dump tools share main.c and the game library, but never go online.
 target_compile_definitions(restunts PRIVATE RESTUNTS_ONLINE)
+
+# The dedicated server is the same program, which opens a room on its own.
+get_target_property(restunts_sources restunts SOURCES)
+get_target_property(restunts_definitions restunts COMPILE_DEFINITIONS)
+add_executable(restunts_server ${restunts_sources})
+target_compile_definitions(restunts_server PRIVATE ${restunts_definitions} RESTUNTS_SERVER)
+target_link_libraries(restunts_server PRIVATE restunts_game restunts_lobby)
+set_target_properties(restunts_server PROPERTIES OUTPUT_NAME NetStunts-Server)
+install(TARGETS restunts_server restunts_master RUNTIME DESTINATION bin COMPONENT Runtime)
+
 target_sources(restunts_game PRIVATE ${CMAKE_SOURCE_DIR}/src/restunts/c/online_state.c
     ${CMAKE_SOURCE_DIR}/src/restunts/c/frame/frame_online_names.c
     ${CMAKE_SOURCE_DIR}/src/restunts/c/frame/frame_online_status.c
@@ -68,7 +112,8 @@ install(FILES ${imgui_directory}/LICENSE.txt
     DESTINATION share/licenses/restunts RENAME ImGui-LICENSE COMPONENT Runtime)
 
 if(RESTUNTS_BUILD_NET_TESTS)
-    add_executable(test-net ${net_directory}/tests/test-net.cpp)
+    add_executable(test-net ${net_directory}/tests/test-net.cpp
+        ${net_directory}/tests/test-net-host.cpp ${net_directory}/tests/test-net-rooms.cpp)
     target_link_libraries(test-net PRIVATE restunts_net)
     target_compile_options(test-net PRIVATE -fsigned-char -Wall -Wextra)
     set_target_properties(test-net PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)

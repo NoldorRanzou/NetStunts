@@ -33,6 +33,8 @@ struct NET_STUNTS_GAME {
 	legacy_u8 minutes;
 	/* Places that the computer fills while no player takes them. */
 	legacy_u8 bots;
+	/* Nonzero if the host chooses the track instead of the players. */
+	legacy_u8 host_picks;
 };
 
 #endif

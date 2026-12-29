@@ -3,7 +3,8 @@
 
 #include "replay/multi_replay.h"
 
-#define ONLINE_CARS_CAPACITY 7U
+/* Somebody who only watches sees all of them. */
+#define ONLINE_CARS_CAPACITY 8U
 #define ONLINE_CARS_NAME_SIZE 25U
 
 /* Cars of the other players. They are only drawn: the physics of this computer

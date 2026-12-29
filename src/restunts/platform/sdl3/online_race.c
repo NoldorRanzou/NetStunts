@@ -7,11 +7,13 @@
 #include "../../c/extended/extended_highscore_ui.h"
 #include "../../c/extended/extended_replay_ui.h"
 #include "../../c/game_input.h"
+#include "../../c/keyboard.h"
 #include "../../c/gamestate.h"
 #include "../../c/math/math.h"
 #include "../../c/online_cars.h"
 #include "../../c/online_state.h"
 #include "../../c/race/race_stats.h"
+#include "online.h"
 #include "online_race.h"
 
 /* Time to see what happened before the car returns to the track, another
@@ -199,6 +201,7 @@ static void online_race_update(void)
 			(legacy_u8)((left > ended_steps ? left - ended_steps : 1U) / (legacy_u16)framespersec);
 	}
 	online_hud_update(&player);
+	online_server_update();
 }
 
 /* The first step after the car crashed or finished. */
@@ -238,6 +241,13 @@ static void race_step_ended(void)
 static void race_step_watching(void)
 {
 	race_copy_watched_car();
+	if (online_director_active()) {
+		legacy_u8 best = online_director_step();
+		if (best != online_state.watched) {
+			race_watch(best);
+		}
+		return;
+	}
 	if (online_rival_driving(online_state.watched)) {
 		ended_steps = 0;
 		return;
@@ -296,13 +306,57 @@ static legacy_s16 online_race_next_lap(legacy_s16 car_index)
 	return 1;
 }
 
+legacy_u8 online_race_follow(legacy_u8 slot)
+{
+	for (size_t index = 0; online_state.watching && index < online_cars.count; index++) {
+		if (online_cars.cars[index].slot == slot && online_rival_driving((legacy_u8)index)) {
+			online_director_set(0);
+			race_watch((legacy_u8)index);
+			return 1;
+		}
+	}
+	return 0;
+}
+
+legacy_u8 online_race_event(const SDL_Event *event)
+{
+	if (event->type != SDL_EVENT_GAMEPAD_BUTTON_DOWN || !online_state.watching) {
+		return 0;
+	}
+	switch (event->gbutton.button) {
+		case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+			(void)online_state.handle_key('t');
+			return 1;
+		case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+			(void)online_state.handle_key('T');
+			return 1;
+		default:
+			return 0;
+	}
+}
+
 static legacy_s16 online_race_handle_key(legacy_s16 key)
 {
 	switch (key) {
+		case KEY_ESCAPE:
+			/* The bots of a server live in this screen. */
+			return net_stunts_dedicated() != 0;
+		case 'y':
+		case 'Y':
+			online_chat_open();
+			return 1;
+		case 'v':
+		case 'V':
+			if (online_state.watching) {
+				online_director_set(!online_director_active());
+				online_hud_notice(online_director_active() ? "Automatic camera" : "Manual camera");
+			}
+			return 1;
 		case 't':
 		case 'T':
 			if (online_state.watching && online_cars.count != 0) {
 				legacy_u8 index = online_rivals_next(online_state.watched, key == 'T' ? -1 : 1);
+				online_director_set(0);
 				if (index != online_state.watched) {
 					race_watch(index);
 				}
@@ -346,6 +400,7 @@ void online_race_begin(const struct NET_STUNTS_RACE *race)
 	online_bots_begin(&race->game);
 	online_rivals_begin();
 	online_hud_begin(race);
+	online_director_begin(race_total_laps());
 }
 
 void online_race_end(void)
@@ -354,6 +409,7 @@ void online_race_end(void)
 	dashb_toggle = own_dashboard;
 	online_state.watching = 0;
 	online_state.held = 0;
+	online_chat_end();
 	online_bots_end();
 	online_route_end();
 	SDL_zero(online_hud);

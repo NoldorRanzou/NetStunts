@@ -8,13 +8,12 @@ namespace
 /* Extra connections let the host answer "the room is full" instead of leaving
  * the ninth player without a reply. */
 const size_t REFUSAL_PEERS = 4U;
-const size_t HOST_PEERS = NET_MAX_PLAYERS - 1U + REFUSAL_PEERS;
+const size_t HOST_PEERS = NET_MAX_PLAYERS + NET_MAX_SPECTATORS + REFUSAL_PEERS;
 const size_t CLIENT_PEERS = 1U;
 const size_t MAX_PACKET_SIZE = 4096U;
 const size_t MAX_WAITING_DATA = 262144U;
 /* Blocks handed to ENet at a time, so other messages never wait long. */
 const size_t FILE_BLOCKS_PER_UPDATE = 16U;
-const enet_uint32 HELLO_TIMEOUT_MS = 5000U;
 /* The game stops reading the network while it loads or while its window is
  * being dragged, so a short silence must not end the connection. */
 const enet_uint32 SILENCE_MIN_MS = 15000U;
@@ -28,13 +27,34 @@ std::string number_text(legacy_u32 value)
 	return stream.str();
 }
 
+const legacy_char BANS_FILE[] = "bans.txt";
+
+const legacy_char *refusal_text(legacy_u8 reason)
+{
+	switch (reason) {
+		case NET_REFUSAL_FULL:
+			return "The room is full.";
+		case NET_REFUSAL_BANNED:
+			return "You cannot enter this room: the host banned you.";
+		case NET_REFUSAL_KICKED:
+			return "The host took you out of the room. Try again in 5 minutes.";
+		case NET_REFUSAL_PASSWORD:
+			return "The password of the room is another one.";
+		case NET_REFUSAL_PING:
+			return "Your connection is too slow for this room.";
+		default:
+			return "The room uses a different version of the game.";
+	}
+}
+
 } // namespace
 
 NetSession::NetSession(const std::string &download_directory)
 	: host(NULL), server(NULL), current_state(NET_SESSION_CLOSED), state_since(0),
 	  own_slot(NET_HOST_SLOT), received_at(0), files(download_directory), driving_rules(0),
 	  frame_rate(0), game(), own_vote(NET_VOTE_NONE), ready_race(0), finished_race(0),
-	  left_race(0), on_grid(false), race_start(0), own_progress(0)
+	  left_race(0), on_grid(false), race_start(0), own_progress(0), max_ping(0),
+	  max_spectators(NET_MAX_SPECTATORS)
 {
 	server_address.host = ENET_HOST_ANY;
 	server_address.port = ENET_PORT_ANY;
@@ -74,14 +94,20 @@ bool NetSession::open_host(std::string *error)
 	rules.reset(new NetRoomHost(std::random_device()(), times));
 	rules->set_tracks(tracks);
 	rules->set_race_settings(driving_rules, frame_rate);
-	own_slot = rules->join(settings.name);
+	if (settings.dedicated) {
+		rules->set_dedicated();
+		own_slot = NET_NO_SLOT;
+	} else {
+		own_slot = rules->join(settings.name);
+	}
+	banned.load(BANS_FILE);
 	rules->set_game(game);
 	send_choice();
 	room_name = settings.room;
 	host_news = rules->room();
 	set_state(NET_SESSION_HOSTING);
 	if (!settings.local) {
-		log.push_back("Room \"" + room_name + "\" open on UDP port " + number_text(settings.port) +
+		write_log("Room \"" + room_name + "\" open on UDP port " + number_text(settings.port) +
 					  ".");
 	}
 	return true;
@@ -101,7 +127,8 @@ bool NetSession::open_client(std::string *error)
 	}
 	host->maximumPacketSize = MAX_PACKET_SIZE;
 	host->maximumWaitingData = MAX_WAITING_DATA;
-	log.push_back("Connecting to " + settings.address + ":" + number_text(settings.port) + "...");
+	settings.password = net_clean_text(settings.password);
+	write_log("Connecting to " + settings.address + ":" + number_text(settings.port) + "...");
 	begin_connection();
 	return true;
 }
@@ -144,6 +171,7 @@ void NetSession::update()
 	switch (current_state) {
 		case NET_SESSION_HOSTING:
 			drop_silent_peers();
+			drop_slow_peers();
 			host_update();
 			break;
 		case NET_SESSION_JOINED:
@@ -354,6 +382,7 @@ bool NetSession::receive_pose(const NetMessage &message)
 	}
 	motions[message.slot].add(message.pose, enet_time_get());
 	if (rules) {
+		events.pose(*player, view(), message.pose, enet_time_get());
 		rules->advance(message.slot, message.pose.progress);
 	}
 	return true;
@@ -485,10 +514,10 @@ void NetSession::log_changes(const NetRoom &before, const NetRoom &after)
 		bool same =
 			old_player != NULL && new_player != NULL && old_player->name == new_player->name;
 		if (old_player != NULL && !same && !old_player->bot) {
-			log.push_back(old_player->name + " left the room.");
+			write_log(old_player->name + " left the room.");
 		}
 		if (new_player != NULL && !same && !new_player->bot) {
-			log.push_back(new_player->name + " entered the room.");
+			write_log(new_player->name + " entered the room.");
 		}
 	}
 	log_results(before, after);
@@ -496,9 +525,9 @@ void NetSession::log_changes(const NetRoom &before, const NetRoom &after)
 		return;
 	}
 	if (after.phase == NET_PHASE_DRAW) {
-		log.push_back("Next track: " + after.proposals[after.winner] + ".");
+		write_log("Next track: " + after.proposals[after.winner] + ".");
 	} else if (after.phase == NET_PHASE_RACING) {
-		log.push_back("The race starts.");
+		write_log("The race starts.");
 	}
 }
 
@@ -517,13 +546,13 @@ void NetSession::log_results(const NetRoom &before, const NetRoom &after)
 		}
 		std::string time = net_time_text(player.time, current_race.frame_rate);
 		if (trial && player.time != old_player->time) {
-			log.push_back(player.name + " did a lap in " + time + ".");
+			write_log(player.name + " did a lap in " + time + ".");
 		} else if (!trial && player.outcome == NET_OUTCOME_FINISHED &&
 				   old_player->outcome == NET_OUTCOME_NONE) {
-			log.push_back(player.name + " finished in " + time + ".");
+			write_log(player.name + " finished in " + time + ".");
 		} else if (player.outcome == NET_OUTCOME_OUT && old_player->outcome == NET_OUTCOME_NONE &&
 				   after.phase == NET_PHASE_RACING) {
-			log.push_back(player.name + " is out.");
+			write_log(player.name + " is out.");
 		}
 	}
 }
@@ -537,8 +566,8 @@ std::string NetSession::status() const
 			if (settings.local) {
 				return room_name;
 			}
-			return "Hosting \"" + room_name + "\" on port " + number_text(settings.port) + " - " +
-				   count;
+			return (settings.dedicated ? "Serving \"" : "Hosting \"") + room_name +
+				   "\" on port " + number_text(settings.port) + " - " + count;
 		case NET_SESSION_JOINED:
 			return "Connected to \"" + room_name + "\" as " + settings.name + " - " + count;
 		case NET_SESSION_CONNECTING:
@@ -546,17 +575,48 @@ std::string NetSession::status() const
 		case NET_SESSION_WAITING_RETRY:
 			return "Connecting to " + settings.address + ":" + number_text(settings.port) + "...";
 		case NET_SESSION_REFUSED:
-			return "The room did not let you in";
+			return "You are out of the room";
 		default:
 			return "Offline";
 	}
 }
 
-std::vector<std::string> NetSession::take_log()
+std::vector<NetLogLine> NetSession::take_log()
 {
-	std::vector<std::string> result;
+	std::vector<NetLogLine> result;
 	result.swap(log);
 	return result;
+}
+
+void NetSession::write_log(const std::string &line)
+{
+	log.push_back(NetLogLine(line, false));
+}
+
+void NetSession::write_detail(const std::string &line)
+{
+	if (settings.dedicated) {
+		log.push_back(NetLogLine(line, true));
+	}
+}
+
+void NetSession::say(const std::string &text)
+{
+	std::string line = net_clean_text(text, NET_MAX_CHAT_LENGTH);
+	if (line.empty()) {
+		return;
+	}
+	if (rules && settings.dedicated) {
+		announce(line);
+	} else if (rules) {
+		host_spread_chat(own_slot + 1U, own_slot, settings.name, line);
+	} else if (current_state == NET_SESSION_JOINED) {
+		NetMessage message;
+		message.type = NET_MESSAGE_CHAT;
+		message.slot = own_slot;
+		message.chat = line;
+		send(server, message);
+	}
 }
 
 void NetSession::set_state(NetSessionState state)
@@ -602,220 +662,6 @@ void NetSession::send(ENetPeer *peer, const NetMessage &message)
 	}
 }
 
-/* Host side. */
-
-NetSession::PeerRecord &NetSession::record_of(const ENetPeer *peer)
-{
-	return peers[static_cast<size_t>(peer - host->peers)];
-}
-
-void NetSession::send_to_players(const NetMessage &message)
-{
-	for (size_t index = 0; index < peers.size(); ++index) {
-		if (peers[index].stage == PEER_PLAYING) {
-			send(&host->peers[index], message);
-		}
-	}
-}
-
-void NetSession::send_to_other_players(const NetMessage &message, legacy_u8 slot)
-{
-	for (size_t index = 0; index < peers.size(); ++index) {
-		if (peers[index].stage == PEER_PLAYING && peers[index].slot != slot) {
-			send(&host->peers[index], message);
-		}
-	}
-}
-
-void NetSession::refuse(ENetPeer *peer, legacy_u8 reason)
-{
-	NetMessage message;
-	message.type = NET_MESSAGE_REFUSED;
-	message.refusal = reason;
-	send(peer, message);
-	record_of(peer).stage = PEER_CLOSING;
-	enet_peer_disconnect_later(peer, 0);
-}
-
-void NetSession::drop_silent_peers()
-{
-	enet_uint32 now = enet_time_get();
-	for (size_t index = 0; index < peers.size(); ++index) {
-		if (peers[index].stage == PEER_WAITING_HELLO &&
-			now - peers[index].connected_at >= HELLO_TIMEOUT_MS) {
-			peers[index].stage = PEER_CLOSING;
-			enet_peer_disconnect(&host->peers[index], 0);
-		}
-	}
-}
-
-void NetSession::host_event(const ENetEvent &event)
-{
-	switch (event.type) {
-		case ENET_EVENT_TYPE_CONNECT: {
-			PeerRecord &record = record_of(event.peer);
-			record = PeerRecord();
-			record.stage = PEER_WAITING_HELLO;
-			record.connected_at = enet_time_get();
-			set_up_peer(event.peer);
-			break;
-		}
-		case ENET_EVENT_TYPE_RECEIVE:
-			host_receive(event.peer, event.packet);
-			break;
-		case ENET_EVENT_TYPE_DISCONNECT:
-			host_peer_left(event.peer);
-			record_of(event.peer).stage = PEER_UNUSED;
-			break;
-		default:
-			break;
-	}
-}
-
-void NetSession::host_receive(ENetPeer *peer, const ENetPacket *packet)
-{
-	PeerRecord &record = record_of(peer);
-	if (record.stage == PEER_CLOSING) {
-		return;
-	}
-	NetMessage message;
-	bool valid = net_message_decode(packet->data, packet->dataLength, &message);
-	if (valid && record.stage == PEER_WAITING_HELLO && message.type == NET_MESSAGE_HELLO) {
-		host_greet(peer, message);
-		return;
-	}
-	if (!valid || record.stage != PEER_PLAYING || !host_player_message(&record, message)) {
-		/* This is not our game. */
-		host_peer_left(peer);
-		record.stage = PEER_CLOSING;
-		enet_peer_disconnect(peer, 0);
-	}
-}
-
-void NetSession::host_greet(ENetPeer *peer, const NetMessage &hello)
-{
-	if (hello.version != NET_PROTOCOL_VERSION) {
-		log.push_back("A player with a different version of the game could not enter.");
-		refuse(peer, NET_REFUSAL_VERSION);
-		return;
-	}
-	legacy_u8 slot = rules->join(hello.text);
-	if (slot == NET_NO_SLOT) {
-		log.push_back(hello.text + " could not enter: the room is full.");
-		refuse(peer, NET_REFUSAL_FULL);
-		return;
-	}
-	PeerRecord &record = record_of(peer);
-	record.stage = PEER_PLAYING;
-	record.slot = slot;
-	record.needs_race = true;
-	NetMessage welcome;
-	welcome.type = NET_MESSAGE_WELCOME;
-	welcome.slot = slot;
-	welcome.text = room_name;
-	send(peer, welcome);
-	/* The room follows with the next update, for everybody. */
-}
-
-bool NetSession::host_player_message(PeerRecord *record, const NetMessage &message)
-{
-	switch (message.type) {
-		case NET_MESSAGE_CHOICE:
-			for (size_t index = 0; index < message.files.size(); ++index) {
-				if (!files.find(message.files[index])) {
-					record->transfer.request(message.files[index]);
-				}
-			}
-			rules->choose(record->slot, message.car, message.files, message.vote);
-			return true;
-		case NET_MESSAGE_READY:
-			rules->ready(record->slot, message.race.id);
-			return true;
-		case NET_MESSAGE_RESULT:
-			rules->finish(record->slot, message.race.id, message.outcome, message.time);
-			return true;
-		case NET_MESSAGE_FILE_REQUEST:
-			if (race_uses(message.file) && !net_file_is_original_track(message.file)) {
-				record->transfer.serve(message.file, files.find(message.file));
-			}
-			return true;
-		case NET_MESSAGE_FILE_BLOCK:
-			record->transfer.receive(message, &files);
-			return true;
-		case NET_MESSAGE_POSE:
-			/* Nobody moves the car of another player. */
-			if (message.slot == record->slot && receive_pose(message)) {
-				send_to_other_players(message, message.slot);
-			}
-			return message.slot == record->slot;
-		default:
-			return false;
-	}
-}
-
-void NetSession::host_update()
-{
-	NetRoom before = host_news;
-	rules->update(enet_time_get(), &files);
-	const NetRoom &room = rules->room();
-	if (before.phase != room.phase) {
-		if (room.phase == NET_PHASE_VOTING) {
-			own_vote = NET_VOTE_NONE;
-		} else if (room.phase == NET_PHASE_LOADING) {
-			prepare_race(rules->race());
-			for (size_t index = 0; index < peers.size(); ++index) {
-				peers[index].needs_race = true;
-			}
-		} else if (room.phase == NET_PHASE_RACING) {
-			follow_race_clock(room, 0);
-		}
-	}
-	log_changes(before, room);
-	host_news = room;
-	update_loading();
-	if (rules->take_change()) {
-		NetMessage message;
-		message.type = NET_MESSAGE_ROOM;
-		message.room = rules->room();
-		send_to_players(message);
-	}
-	send_race_to_new_players();
-	for (size_t index = 0; index < peers.size(); ++index) {
-		if (peers[index].stage == PEER_PLAYING) {
-			move_files(&host->peers[index], &peers[index].transfer);
-		}
-	}
-}
-
-/* They receive the race in progress to watch it, after the room. */
-void NetSession::send_race_to_new_players()
-{
-	legacy_u8 phase = rules->room().phase;
-	bool in_race =
-		phase == NET_PHASE_LOADING || phase == NET_PHASE_GRID || phase == NET_PHASE_RACING;
-	for (size_t index = 0; index < peers.size(); ++index) {
-		if (peers[index].stage == PEER_PLAYING && peers[index].needs_race) {
-			peers[index].needs_race = false;
-			if (in_race) {
-				NetMessage load;
-				load.type = NET_MESSAGE_LOAD;
-				load.race = current_race;
-				send(&host->peers[index], load);
-			}
-		}
-	}
-}
-
-void NetSession::host_peer_left(ENetPeer *peer)
-{
-	PeerRecord &record = record_of(peer);
-	if (record.stage != PEER_PLAYING) {
-		return;
-	}
-	record.stage = PEER_CLOSING;
-	rules->leave(record.slot);
-}
-
 /* Client side. */
 
 void NetSession::begin_connection()
@@ -832,7 +678,7 @@ void NetSession::lose_connection(const std::string &reason)
 	}
 	clear_room();
 	set_state(NET_SESSION_WAITING_RETRY);
-	log.push_back(reason + ". Trying again...");
+	write_log(reason + ". Trying again...");
 }
 
 void NetSession::client_event(const ENetEvent &event)
@@ -846,6 +692,8 @@ void NetSession::client_event(const ENetEvent &event)
 			NetMessage hello;
 			hello.type = NET_MESSAGE_HELLO;
 			hello.text = settings.name;
+			hello.password = settings.password;
+			hello.slot = settings.spectate ? NET_NO_SLOT : 0U;
 			send(server, hello);
 			set_state(NET_SESSION_GREETING);
 			break;
@@ -875,11 +723,13 @@ void NetSession::client_receive(const ENetPacket *packet)
 		room_name = message.text;
 		return;
 	}
-	if (valid && current_state == NET_SESSION_GREETING && message.type == NET_MESSAGE_REFUSED) {
+	if (valid && message.type == NET_MESSAGE_REFUSED) {
+		clear_room();
 		set_state(NET_SESSION_REFUSED);
-		log.push_back(message.refusal == NET_REFUSAL_FULL
-						  ? "The room is full."
-						  : "The room uses a different version of the game.");
+		write_log(refusal_text(message.refusal));
+		return;
+	}
+	if (current_state == NET_SESSION_REFUSED) {
 		return;
 	}
 	if (valid && message.type == NET_MESSAGE_POSE) {
@@ -905,16 +755,18 @@ bool NetSession::client_room_message(const NetMessage &message)
 	switch (message.type) {
 		case NET_MESSAGE_ROOM: {
 			const NetRoom &room = message.room;
-			if (room.player(own_slot) == NULL ||
+			if ((own_slot != NET_NO_SLOT && room.player(own_slot) == NULL) ||
 				(room.phase == NET_PHASE_DRAW && room.winner == NET_VOTE_NONE)) {
 				return false;
 			}
-			if (room.phase == NET_PHASE_VOTING && received_room.phase != NET_PHASE_VOTING) {
-				own_vote = NET_VOTE_NONE;
+			if (room.phase == NET_PHASE_VOTING) {
+				/* The host starts the vote again when it changes the track. */
+				const NetPlayer *self = room.player(own_slot);
+				own_vote = self != NULL ? self->vote : NET_VOTE_NONE;
 			}
 			if (entering) {
 				set_state(NET_SESSION_JOINED);
-				log.push_back("Entered the room \"" + room_name + "\".");
+				write_log("Entered the room \"" + room_name + "\".");
 			} else {
 				log_changes(received_room, room);
 			}
@@ -933,10 +785,10 @@ bool NetSession::client_room_message(const NetMessage &message)
 			std::vector<NetFileKey> missing = missing_files();
 			for (size_t index = 0; index < missing.size(); ++index) {
 				if (net_file_is_original_track(missing[index])) {
-					log.push_back(missing[index].name +
+					write_log(missing[index].name +
 								  " comes with Stunts, but yours is missing or different.");
 				} else {
-					log.push_back("Receiving " + missing[index].name + "...");
+					write_log("Receiving " + missing[index].name + "...");
 					server_transfer.request(missing[index]);
 				}
 			}
@@ -949,8 +801,11 @@ bool NetSession::client_room_message(const NetMessage &message)
 			return true;
 		case NET_MESSAGE_FILE_BLOCK:
 			if (server_transfer.receive(message, &files)) {
-				log.push_back("Received " + message.file.name + ".");
+				write_log("Received " + message.file.name + ".");
 			}
+			return true;
+		case NET_MESSAGE_CHAT:
+			write_log(message.text.empty() ? message.chat : message.text + ": " + message.chat);
 			return true;
 		default:
 			return false;

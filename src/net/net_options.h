@@ -3,6 +3,7 @@
 
 #include "../restunts/c/legacy.h"
 #include <string>
+#include <vector>
 
 /* The master server owns port 27000, so rooms normally use the next one. */
 static const legacy_u16 NET_DEFAULT_PORT = 27001U;
@@ -21,10 +22,26 @@ struct NetOptions {
 	std::string address;
 	std::string name;
 	std::string room;
+	std::string password;
+	/* The host chooses this track for the first race. */
+	std::string track;
 	/* A room that other computers cannot see, to play alone. */
 	bool local;
+	/* A room without a player on this computer. */
+	bool dedicated;
+	/* Whether a dedicated server opens a window and plays its sound. */
+	bool video;
+	bool audio;
+	/* Enter only to watch. */
+	bool spectate;
+	/* Commands of the host, which run when the room is ready. */
+	std::vector<std::string> commands;
+	/* NukemNet opened the room, and the public list says so. */
+	bool nukemnet;
 
-	NetOptions() : mode(NET_MODE_OFFLINE), port(0), local(false)
+	NetOptions()
+		: mode(NET_MODE_OFFLINE), port(0), local(false), dedicated(false), video(false),
+		  audio(false), spectate(false), nukemnet(false)
 	{
 	}
 };
@@ -36,7 +53,8 @@ bool net_options_set_address(const std::string &text, NetOptions *options);
 void net_options_complete(NetOptions *options);
 
 /* Read the online options and remove them from the argument vector, so the
- * game never sees them. On failure, error explains what to correct. */
+ * game never sees them. If the options already are those of a dedicated server,
+ * it opens a room even without arguments. On failure, error explains what to correct. */
 bool net_options_parse(legacy_int *argc, legacy_char **argv, NetOptions *options,
 					   std::string *error);
 

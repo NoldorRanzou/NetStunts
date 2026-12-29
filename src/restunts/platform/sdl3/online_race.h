@@ -1,12 +1,16 @@
 #ifndef RESTUNTS_SDL3_ONLINE_RACE_H
 #define RESTUNTS_SDL3_ONLINE_RACE_H
 
+#include <SDL3/SDL.h>
 #include "../../c/externs.h"
 #include "../../../net/NetStunts.h"
 
 /* A race of a room, from the grid to the results. */
 void online_race_begin(const struct NET_STUNTS_RACE *race);
 void online_race_end(void);
+/* Look at the car of this slot, if this player watches the race. Returns zero
+ * if that is impossible. */
+legacy_u8 online_race_follow(legacy_u8 slot);
 
 /* online_route.c: how far a car is, and where it can return to the track. */
 void online_route_begin(void);
@@ -65,6 +69,8 @@ void online_rivals_protect(size_t index);
 /* The next car that still drives, or the same one if there is no other. */
 legacy_u8 online_rivals_next(legacy_u8 index, legacy_s8 direction);
 legacy_u8 online_rival_driving(legacy_u8 index);
+/* The lap that it is doing, from one. */
+legacy_u8 online_rival_lap(legacy_u8 index);
 legacy_s16 online_rivals_collide(struct CARSTATE *car, struct SIMD *simd, struct VECTOR *pose,
 								 legacy_s16 car_index);
 
@@ -84,6 +90,20 @@ size_t online_bots_current(void);
 const struct CARSTATE *online_bots_player(void);
 /* In track units, along the axis where they are further apart. */
 legacy_s32 online_bots_distance(const struct CARSTATE *first, const struct CARSTATE *second);
+
+/* The buttons of a controller for those who watch. For the event hook. */
+legacy_u8 online_race_event(const SDL_Event *event);
+
+/* online_director.c: the automatic camera of those who watch. */
+void online_director_begin(legacy_u8 laps);
+void online_director_set(legacy_u8 on);
+legacy_u8 online_director_active(void);
+/* After each step. Returns the index of the car to look at. */
+legacy_u8 online_director_step(void);
+
+/* online_chat.c: writing to the room during a race. */
+void online_chat_open(void);
+void online_chat_end(void);
 
 /* online_hud.c: the texts over the race. */
 void online_hud_begin(const struct NET_STUNTS_RACE *race);
