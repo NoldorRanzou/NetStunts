@@ -3,6 +3,7 @@
 
 #include "net_bans.h"
 #include "net_events.h"
+#include "net_gaps.h"
 #include "net_motion.h"
 #include "net_options.h"
 #include "net_protocol.h"
@@ -101,12 +102,19 @@ class NetSession
 	/* The files are those of an added car, already in the store. */
 	void choose_car(const NetCarChoice &car, const std::vector<NetFileKey> &files);
 	void vote(legacy_u8 choice);
+	void vote_mode(legacy_u8 mode);
+	/* Ask for the same race again, or stop asking. */
+	void ask_rematch(bool wanted);
 	/* Write to everybody in the room. */
 	void say(const std::string &text);
 	/* True while the screen of this race must be open, to drive or to watch. */
 	bool showing(legacy_u16 race_id) const;
 	/* True while the local player drives in this race. */
 	bool racing(legacy_u16 race_id) const;
+	const NetGaps &gaps() const
+	{
+		return trips;
+	}
 	/* The slot is the own one or, in the host, one of a bot. A time trial goes
 	 * on after a finish, and all the other races end there for that car. */
 	void finish_race(legacy_u8 slot, bool finished, legacy_u32 time);
@@ -248,6 +256,8 @@ class NetSession
 	NetCarChoice own_car;
 	std::vector<NetFileKey> own_files;
 	legacy_u8 own_vote;
+	legacy_u8 own_mode_vote;
+	bool own_rematch;
 	NetRace current_race;
 	/* The last race that this player was ready for, the last one that ended for
 	 * the own car, and the last one whose screen was closed. */
@@ -259,6 +269,7 @@ class NetSession
 	enet_uint32 race_start;
 	NetMotion motions[NET_MAX_PLAYERS];
 	legacy_u32 own_progress;
+	NetGaps trips;
 	NetRoomTimes times;
 	NetTransfer server_transfer;
 	std::vector<PeerRecord> peers;
@@ -266,6 +277,7 @@ class NetSession
 	NetRaceEvents events;
 	legacy_u32 max_ping;
 	legacy_u8 max_spectators;
+	enet_uint32 pings_at;
 	std::vector<NetRequest> requests;
 	std::vector<NetLogLine> log;
 
@@ -287,6 +299,8 @@ class NetSession
 	void update_loading();
 	void send_ready();
 	void send_choice();
+	/* The host can start the votes again. */
+	void follow_choices(const NetRoom &room);
 	void move_files(ENetPeer *peer, NetTransfer *transfer);
 	void begin_connection();
 	void lose_connection(const std::string &reason);
@@ -314,6 +328,9 @@ class NetSession
 						  const std::string &text);
 	void host_watch_race();
 	void drop_slow_peers();
+	void update_pings();
+	/* The name, or another one if somebody here already has it. */
+	std::string free_name(const std::string &name) const;
 	void host_peer_left(ENetPeer *peer);
 	void client_event(const ENetEvent &event);
 	void client_receive(const ENetPacket *packet);

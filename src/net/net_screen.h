@@ -2,6 +2,7 @@
 #define STUNTS_NET_SCREEN_H
 
 #include "net_game.h"
+#include "net_protocol.h"
 #include "net_settings.h"
 #include "imgui.h"
 #include <SDL3/SDL.h>
@@ -21,8 +22,6 @@ static const ImVec4 SCREEN_HIGHLIGHT(1.0F, 0.80F, 0.25F, 1.0F);
 static const ImVec4 SCREEN_DIM(0.60F, 0.65F, 0.75F, 1.0F);
 static const ImVec4 SCREEN_PROBLEM(1.0F, 0.45F, 0.40F, 1.0F);
 
-/* In the order of NET_STUNTS_MODE. */
-extern const legacy_char *const NET_MODE_NAMES[NET_STUNTS_MODE_COUNT];
 
 /* The options of this player, which the file keeps. */
 NetSettings &screen_settings();
@@ -35,6 +34,8 @@ std::string screen_number(legacy_u32 value);
 bool screen_has_laps(legacy_u8 mode);
 /* A key that does something, unless the player is writing. */
 bool screen_shortcut(ImGuiKey key);
+/* In the order of NET_STUNTS_LEVEL. */
+extern const legacy_char *const SCREEN_LEVELS[NET_STUNTS_LEVEL_COUNT];
 /* The options of the races of a room. Returns true if something changed. */
 bool screen_draw_game(NET_STUNTS_GAME *game);
 /* A line with a name and a text to edit. */

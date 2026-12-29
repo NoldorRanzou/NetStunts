@@ -1,6 +1,9 @@
 #include "net_protocol.h"
 #include <stdio.h>
 
+const legacy_char *const NET_MODE_NAMES[NET_STUNTS_MODE_COUNT] = {"Classic race", "Time trial",
+																  "Laps", "Cup"};
+
 namespace
 {
 
@@ -14,6 +17,7 @@ const size_t TRANSMISSION_COUNT = 2U;
 const legacy_u8 PLAYER_RACING = 1U;
 const legacy_u8 PLAYER_READY = 2U;
 const legacy_u8 PLAYER_BOT = 4U;
+const legacy_u8 PLAYER_REMATCH = 8U;
 const size_t TIME_TEXT_SIZE = 32U;
 const legacy_u32 SECONDS_PER_MINUTE = 60U;
 const legacy_u32 HUNDREDTHS = 100U;
@@ -93,6 +97,9 @@ class Writer
 		u8(value.minutes);
 		u8(value.bots);
 		u8(value.host_picks);
+		u8(value.bot_level);
+		u8(value.cars);
+		u8(value.mode_vote);
 	}
 
 	void car(const NetCarChoice &choice)
@@ -218,6 +225,9 @@ class Reader
 		value.minutes = below(NET_STUNTS_MAX_MINUTES + 1U);
 		value.bots = below(NET_STUNTS_MAX_BOTS + 1U);
 		value.host_picks = u8();
+		value.bot_level = below(NET_STUNTS_LEVEL_COUNT);
+		value.cars = below(NET_CARS_RULE_COUNT);
+		value.mode_vote = u8();
 		return value;
 	}
 
@@ -256,6 +266,15 @@ class Reader
 	{
 		legacy_u8 value = u8();
 		if (value > NET_VOTE_RANDOM && value != NET_VOTE_NONE) {
+			valid = false;
+		}
+		return value;
+	}
+
+	legacy_u8 mode_vote()
+	{
+		legacy_u8 value = u8();
+		if (value >= NET_STUNTS_MODE_COUNT && value != NET_VOTE_NONE) {
 			valid = false;
 		}
 		return value;
@@ -360,6 +379,7 @@ void write_room(Writer *writer, const NetRoom &room)
 	}
 	writer->u8(room.winner);
 	writer->u8(room.winner_slot);
+	writer->u8(room.rematch);
 	writer->u8(room.spectators);
 	writer->u8(static_cast<legacy_u8>(room.players.size()));
 	for (size_t index = 0; index < room.players.size(); ++index) {
@@ -370,7 +390,11 @@ void write_room(Writer *writer, const NetRoom &room)
 		writer->u8(player.vote);
 		writer->u8(static_cast<legacy_u8>((player.racing ? PLAYER_RACING : 0U) |
 										  (player.ready ? PLAYER_READY : 0U) |
-										  (player.bot ? PLAYER_BOT : 0U)));
+										  (player.bot ? PLAYER_BOT : 0U) |
+										  (player.rematch ? PLAYER_REMATCH : 0U)));
+		writer->u8(player.mode_vote);
+		writer->u8(player.level);
+		writer->u16(player.ping);
 		writer->u8(player.outcome);
 		writer->u32(player.time);
 		writer->u16(player.points);
@@ -392,6 +416,7 @@ bool read_room(Reader *reader, NetRoom *room)
 	}
 	room->winner = reader->u8();
 	room->winner_slot = reader->optional_slot();
+	room->rematch = reader->u8() != 0;
 	room->spectators = reader->below(NET_MAX_SPECTATORS + 1U);
 	if (room->winner != NET_VOTE_NONE && room->winner >= room->proposals.size()) {
 		return false;
@@ -407,6 +432,10 @@ bool read_room(Reader *reader, NetRoom *room)
 		player.racing = (flags & PLAYER_RACING) != 0;
 		player.ready = (flags & PLAYER_READY) != 0;
 		player.bot = (flags & PLAYER_BOT) != 0;
+		player.rematch = (flags & PLAYER_REMATCH) != 0;
+		player.mode_vote = reader->mode_vote();
+		player.level = reader->below(NET_STUNTS_LEVEL_COUNT);
+		player.ping = reader->u16();
 		player.outcome = reader->below(NET_OUTCOME_COUNT);
 		player.time = reader->u32();
 		player.points = reader->u16();
@@ -463,6 +492,8 @@ NetBytes net_message_encode(const NetMessage &message)
 		case NET_MESSAGE_CHOICE:
 			writer.car(message.car);
 			writer.u8(message.vote);
+			writer.u8(message.mode_vote);
+			writer.u8(message.rematch);
 			writer.files(message.files);
 			break;
 		case NET_MESSAGE_LOAD:
@@ -542,6 +573,8 @@ bool net_message_decode(const legacy_u8 *data, size_t size, NetMessage *message)
 		case NET_MESSAGE_CHOICE:
 			message->car = reader.car(false);
 			message->vote = reader.vote();
+			message->mode_vote = reader.mode_vote();
+			message->rematch = reader.u8() != 0;
 			message->files = reader.car_files();
 			break;
 		case NET_MESSAGE_LOAD:
@@ -586,6 +619,17 @@ bool net_message_decode(const legacy_u8 *data, size_t size, NetMessage *message)
 			return false;
 	}
 	return reader.finished();
+}
+
+std::string net_uppercase(const std::string &text)
+{
+	std::string result = text;
+	for (size_t index = 0; index < result.size(); ++index) {
+		if (result[index] >= 'a' && result[index] <= 'z') {
+			result[index] = static_cast<legacy_char>(result[index] - 'a' + 'A');
+		}
+	}
+	return result;
 }
 
 std::string net_time_text(legacy_u32 frames, legacy_u8 frame_rate)

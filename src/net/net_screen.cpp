@@ -4,8 +4,7 @@
 #include "backends/imgui_impl_sdlrenderer3.h"
 #include <stdio.h>
 
-const legacy_char *const NET_MODE_NAMES[NET_STUNTS_MODE_COUNT] = {"Classic race", "Time trial",
-																  "Laps", "Cup"};
+const legacy_char *const SCREEN_LEVELS[NET_STUNTS_LEVEL_COUNT] = {"Easy", "Medium", "Hard"};
 
 namespace
 {
@@ -120,6 +119,38 @@ bool draw_keyboard(std::string *value, size_t limit, bool hidden)
 	return done;
 }
 
+/* The name of each rule of the cars, for a list. */
+const legacy_char *cars_name(void *, legacy_int rule)
+{
+	return net_cars_name(static_cast<legacy_u8>(rule));
+}
+
+/* Returns true if something changed. */
+bool draw_switch(const legacy_char *label, legacy_u8 *value)
+{
+	bool on = *value != 0;
+	bool changed = ImGui::Checkbox(label, &on);
+	*value = on ? 1U : 0U;
+	return changed;
+}
+
+/* How many bots, and how well they drive. */
+bool draw_bots(NET_STUNTS_GAME *game)
+{
+	legacy_f32 width = ImGui::GetContentRegionAvail().x * FIELD_WIDTH;
+	legacy_f32 gap = ImGui::GetStyle().ItemSpacing.x;
+	ImGui::PushItemWidth((width - gap) / 2.0F);
+	bool changed = draw_number("##bots", &game->bots, 0, NET_STUNTS_MAX_BOTS);
+	ImGui::SameLine();
+	legacy_int level = game->bot_level;
+	if (ImGui::Combo("Bots", &level, SCREEN_LEVELS, NET_STUNTS_LEVEL_COUNT)) {
+		game->bot_level = static_cast<legacy_u8>(level);
+		changed = true;
+	}
+	ImGui::PopItemWidth();
+	return changed;
+}
+
 } // namespace
 
 NetSettings &screen_settings()
@@ -159,11 +190,7 @@ bool screen_draw_game(NET_STUNTS_GAME *game)
 	if (game->mode == NET_STUNTS_TIME_TRIAL) {
 		changed = draw_number("Minutes", &game->minutes, 1, NET_STUNTS_MAX_MINUTES) || changed;
 	} else {
-		bool collisions = game->collisions != 0;
-		if (ImGui::Checkbox("The cars push each other", &collisions)) {
-			game->collisions = collisions ? 1U : 0U;
-			changed = true;
-		}
+		changed = draw_switch("The cars push each other", &game->collisions) || changed;
 	}
 	legacy_int picks = game->host_picks;
 	if (ImGui::Combo("Tracks", &picks, TRACK_CHOICES,
@@ -171,8 +198,14 @@ bool screen_draw_game(NET_STUNTS_GAME *game)
 		game->host_picks = static_cast<legacy_u8>(picks);
 		changed = true;
 	}
-	changed = draw_number("Bots", &game->bots, 0, NET_STUNTS_MAX_BOTS) || changed;
+	legacy_int cars = game->cars;
+	if (ImGui::Combo("Cars", &cars, cars_name, NULL, NET_CARS_RULE_COUNT)) {
+		game->cars = static_cast<legacy_u8>(cars);
+		changed = true;
+	}
 	ImGui::PopItemWidth();
+	changed = draw_bots(game) || changed;
+	changed = draw_switch("The players vote for the game mode", &game->mode_vote) || changed;
 	ImGui::PushTextWrapPos(0.0F);
 	ImGui::TextColored(SCREEN_DIM, "%s", MODE_RULES[game->mode]);
 	ImGui::PopTextWrapPos();

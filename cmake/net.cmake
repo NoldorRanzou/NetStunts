@@ -27,9 +27,11 @@ mark_as_advanced(NETSTUNTS_UPDATE_TEST)
 set(net_directory "${CMAKE_SOURCE_DIR}/src/net")
 add_library(restunts_net STATIC ${net_directory}/NetStunts.cpp ${net_directory}/net_options.cpp
     ${net_directory}/net_announcer.cpp ${net_directory}/net_bans.cpp
-    ${net_directory}/net_browser.cpp ${net_directory}/net_commands.cpp
+    ${net_directory}/net_browser.cpp ${net_directory}/net_cars.cpp
+    ${net_directory}/net_commands.cpp
     ${net_directory}/net_console.cpp ${net_directory}/net_events.cpp
-    ${net_directory}/net_files.cpp ${net_directory}/net_master.cpp
+    ${net_directory}/net_files.cpp ${net_directory}/net_gaps.cpp
+    ${net_directory}/net_master.cpp
     ${net_directory}/net_motion.cpp
     ${net_directory}/net_protocol.cpp ${net_directory}/net_release.cpp
     ${net_directory}/net_rooms.cpp ${net_directory}/net_update.cpp

@@ -1,4 +1,5 @@
 #include "net_session.h"
+#include <sstream>
 
 /* The side of a room that has it on its own computer. */
 
@@ -8,6 +9,10 @@ namespace
 const enet_uint32 HELLO_TIMEOUT_MS = 5000U;
 /* A slow moment is not a slow connection. */
 const enet_uint32 SLOW_MS = 10000U;
+const enet_uint32 PINGS_MS = 2000U;
+/* For somebody whose name is taken. */
+const legacy_char OTHER_NAME[] = "PLAYER";
+const legacy_u32 FIRST_OTHER_NUMBER = 2U;
 /* Lines that somebody can write in each period. */
 const legacy_u32 CHAT_PERIOD_MS = 5000U;
 const legacy_u32 CHAT_LINES = 4U;
@@ -133,8 +138,9 @@ void NetSession::host_greet(ENetPeer *peer, const NetMessage &hello)
 	legacy_u8 refusal = host_door(record.address, hello);
 	bool spectator = hello.slot == NET_NO_SLOT;
 	legacy_u8 slot = NET_NO_SLOT;
+	std::string name = free_name(hello.text);
 	if (refusal == 0 && !spectator) {
-		slot = rules->join(hello.text);
+		slot = rules->join(name);
 		refusal = slot == NET_NO_SLOT ? static_cast<legacy_u8>(NET_REFUSAL_FULL) : 0U;
 	}
 	if (refusal != 0) {
@@ -147,13 +153,13 @@ void NetSession::host_greet(ENetPeer *peer, const NetMessage &hello)
 	if (spectator) {
 		record.seat = free_seat();
 		rules->set_spectators(static_cast<legacy_u8>(count_spectators() + 1U));
-		write_log(hello.text + " watches the room.");
+		write_log(name + " watches the room.");
 	}
 	record.stage = PEER_PLAYING;
 	record.slot = slot;
-	record.name = hello.text;
+	record.name = name;
 	record.needs_race = true;
-	write_detail(hello.text + " connected from " + record.address + ".");
+	write_detail((name == hello.text ? name : hello.text + ", now " + name + ",") + " connected from " + record.address + ".");
 	NetMessage welcome;
 	welcome.type = NET_MESSAGE_WELCOME;
 	welcome.slot = slot;
@@ -171,7 +177,8 @@ bool NetSession::host_player_message(PeerRecord *record, const NetMessage &messa
 					record->transfer.request(message.files[index]);
 				}
 			}
-			rules->choose(record->slot, message.car, message.files, message.vote);
+			rules->choose(record->slot, message.car, message.files, message.vote, message.mode_vote,
+						  message.rematch);
 			return true;
 		case NET_MESSAGE_READY:
 			rules->ready(record->slot, message.race.id);
@@ -220,10 +227,8 @@ void NetSession::host_update()
 			follow_race_clock(room, 0);
 		}
 	}
-	if (room.phase == NET_PHASE_VOTING) {
-		const NetPlayer *self = room.player(own_slot);
-		own_vote = self != NULL ? self->vote : NET_VOTE_NONE;
-	}
+	follow_choices(room);
+	update_pings();
 	log_changes(before, room);
 	log_votes(before, room);
 	host_watch_race();
@@ -444,6 +449,39 @@ void NetSession::set_room_name(const std::string &name)
 void NetSession::set_password(const std::string &password)
 {
 	settings.password = net_clean_text(password);
+}
+
+void NetSession::update_pings()
+{
+	enet_uint32 now = enet_time_get();
+	/* A race does not show them, and has better things to send. */
+	if (now - pings_at < PINGS_MS || rules->room().phase == NET_PHASE_RACING) {
+		return;
+	}
+	pings_at = now;
+	for (size_t index = 0; index < peers.size(); ++index) {
+		if (peers[index].stage == PEER_PLAYING && peers[index].slot != NET_NO_SLOT) {
+			rules->set_ping(peers[index].slot, host->peers[index].roundTripTime);
+		}
+	}
+}
+
+std::string NetSession::free_name(const std::string &name) const
+{
+	std::vector<NetPerson> here = people();
+	std::string result = name;
+	for (legacy_u32 number = FIRST_OTHER_NUMBER;; ++number) {
+		size_t index = 0;
+		while (index < here.size() && net_uppercase(here[index].name) != net_uppercase(result)) {
+			++index;
+		}
+		if (index == here.size()) {
+			return result;
+		}
+		std::ostringstream other;
+		other << OTHER_NAME << number;
+		result = other.str();
+	}
 }
 
 void NetSession::drop_slow_peers()

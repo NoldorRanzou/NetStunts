@@ -16,6 +16,9 @@ const legacy_char MASTER[] = "master";
 const legacy_char LISTED[] = "public";
 const legacy_char OPEN_PORT[] = "upnp";
 const legacy_char UPDATES[] = "updates";
+const legacy_char SHOW_NAMES[] = "names";
+const legacy_char SHOW_MAP[] = "map";
+const legacy_char RECORD[] = "record";
 const legacy_char USUAL_MASTER[] = "bdbros.ddns.net";
 const legacy_char OFF[] = "0";
 const legacy_u8 USUAL_LAPS = 3U;
@@ -35,6 +38,9 @@ const GameNumber GAME_NUMBERS[] = {
 	{"minutes", &NET_STUNTS_GAME::minutes, 1U, NET_STUNTS_MAX_MINUTES},
 	{"bots", &NET_STUNTS_GAME::bots, 0, NET_STUNTS_MAX_BOTS},
 	{"hostpicks", &NET_STUNTS_GAME::host_picks, 0, 1U},
+	{"botlevel", &NET_STUNTS_GAME::bot_level, 0, NET_STUNTS_LEVEL_COUNT - 1U},
+	{"cars", &NET_STUNTS_GAME::cars, 0, NET_CARS_RULE_COUNT - 1U},
+	{"modevote", &NET_STUNTS_GAME::mode_vote, 0, 1U},
 };
 const size_t GAME_NUMBER_COUNT = sizeof(GAME_NUMBERS) / sizeof(GAME_NUMBERS[0]);
 
@@ -53,12 +59,14 @@ void read_game_number(const std::string &key, const std::string &value, NET_STUN
 } // namespace
 
 NetSettings::NetSettings()
-	: game(), master(USUAL_MASTER), listed(true), open_port(true), updates(true)
+	: game(), master(USUAL_MASTER), listed(true), open_port(true), updates(true),
+	  names(true), map(true), record(true)
 {
 	game.mode = NET_STUNTS_CLASSIC;
 	game.collisions = 1U;
 	game.laps = USUAL_LAPS;
 	game.minutes = USUAL_MINUTES;
+	game.bot_level = NET_STUNTS_MEDIUM;
 }
 
 NetSettings net_settings_load()
@@ -93,6 +101,12 @@ NetSettings net_settings_load()
 			settings.open_port = value != OFF;
 		} else if (key == UPDATES) {
 			settings.updates = value != OFF;
+		} else if (key == SHOW_NAMES) {
+			settings.names = value != OFF;
+		} else if (key == SHOW_MAP) {
+			settings.map = value != OFF;
+		} else if (key == RECORD) {
+			settings.record = value != OFF;
 		} else {
 			read_game_number(key, value, &settings.game);
 		}
@@ -110,7 +124,10 @@ void net_settings_save(const NetSettings &settings)
 		 << MASTER << '=' << settings.master << '\n'
 		 << LISTED << '=' << settings.listed << '\n'
 		 << OPEN_PORT << '=' << settings.open_port << '\n'
-		 << UPDATES << '=' << settings.updates << '\n';
+		 << UPDATES << '=' << settings.updates << '\n'
+		 << SHOW_NAMES << '=' << settings.names << '\n'
+		 << SHOW_MAP << '=' << settings.map << '\n'
+		 << RECORD << '=' << settings.record << '\n';
 	for (size_t index = 0; index < GAME_NUMBER_COUNT; ++index) {
 		legacy_u32 value = settings.game.*GAME_NUMBERS[index].field;
 		file << GAME_NUMBERS[index].key << '=' << value << '\n';

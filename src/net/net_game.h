@@ -15,6 +15,14 @@ enum NET_STUNTS_MODE {
 	NET_STUNTS_MODE_COUNT = 4,
 };
 
+/* How well a bot drives. */
+enum NET_STUNTS_LEVEL {
+	NET_STUNTS_EASY = 0,
+	NET_STUNTS_MEDIUM = 1,
+	NET_STUNTS_HARD = 2,
+	NET_STUNTS_LEVEL_COUNT = 3,
+};
+
 #define NET_STUNTS_MAX_LAPS 9U
 #define NET_STUNTS_MAX_MINUTES 9U
 #define NET_STUNTS_MAX_BOTS 7U
@@ -35,6 +43,12 @@ struct NET_STUNTS_GAME {
 	legacy_u8 bots;
 	/* Nonzero if the host chooses the track instead of the players. */
 	legacy_u8 host_picks;
+	/* A value of NET_STUNTS_LEVEL, for the bots without another one. */
+	legacy_u8 bot_level;
+	/* Which cars can take part, see net_cars.h. Zero for all of them. */
+	legacy_u8 cars;
+	/* Nonzero if the players vote for the mode of each race. */
+	legacy_u8 mode_vote;
 };
 
 #endif

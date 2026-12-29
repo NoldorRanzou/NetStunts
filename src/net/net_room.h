@@ -79,7 +79,10 @@ class NetRoomHost
 		return player != NULL && player->bot;
 	}
 	void choose(legacy_u8 slot, const NetCarChoice &car, const std::vector<NetFileKey> &files,
-				legacy_u8 vote);
+				legacy_u8 vote, legacy_u8 mode_vote = NET_VOTE_NONE, bool rematch = false);
+	/* Only for a bot, until the level of all of them changes. */
+	void set_bot_level(legacy_u8 slot, legacy_u8 level);
+	void set_ping(legacy_u8 slot, legacy_u32 ping);
 	void ready(legacy_u8 slot, legacy_u16 race_id);
 	/* In a time trial, a player can finish many times. */
 	void finish(legacy_u8 slot, legacy_u16 race_id, legacy_u8 outcome, legacy_u32 time);
@@ -113,6 +116,10 @@ class NetRoomHost
 	std::string last_track;
 	bool dedicated;
 	std::vector<NetFileKey> car_files[NET_MAX_PLAYERS];
+	/* What each player chose, even if the room does not admit it now. */
+	NetCarChoice wanted_cars[NET_MAX_PLAYERS];
+	std::vector<NetFileKey> wanted_files[NET_MAX_PLAYERS];
+	legacy_u8 bot_levels[NET_MAX_PLAYERS];
 	std::mt19937 random;
 	legacy_u32 last_update;
 	legacy_u32 phase_started;
@@ -129,6 +136,10 @@ class NetRoomHost
 	void begin_draw();
 	void begin_loading();
 	void begin_results();
+	/* Give the player the car that it wants, or one that the room admits. */
+	void admit_car(NetPlayer *player);
+	void draw_mode();
+	size_t count_rematch() const;
 	void remove_racer(NetPlayer *player);
 	void insert(const NetPlayer &player);
 	void change_bots();

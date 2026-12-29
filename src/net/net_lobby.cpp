@@ -9,7 +9,9 @@ namespace
 {
 
 const legacy_char GAME_POPUP[] = "Game";
+const legacy_char PLAYER_POPUP[] = "Player";
 const legacy_char CONTROLLER_HELP[] = "A: choose   Y: car   Start: ready";
+const legacy_char HOST_HELP[] = "Choose a player to kick or ban, or a bot to change its level";
 const legacy_f32 POPUP_WIDTH = 420.0F;
 /* Height of each step of the podium, as a part of its panel. */
 const legacy_f32 PODIUM_STEPS[NET_STUNTS_WINNERS] = {0.60F, 0.45F, 0.32F};
@@ -22,12 +24,15 @@ const ImGuiChildFlags PANEL_FLAGS =
 
 /* Sizes are for the window height of the design. */
 const legacy_f32 VOTE_HEIGHT = 48.0F;
+const legacy_f32 MODE_HEIGHT = 34.0F;
 const legacy_f32 PLAYERS_WIDTH = 0.62F;
 const legacy_f32 CHAT_LINES = 4.0F;
 const legacy_f32 COLUMN_NAME = 2.8F;
 const legacy_f32 COLUMN_CAR = 3.6F;
 const legacy_f32 COLUMN_STATE = 2.8F;
-const legacy_f32 COLUMN_POINTS = 1.0F;
+const legacy_f32 COLUMN_PING = 1.2F;
+const legacy_f32 COLUMN_POINTS = 0.8F;
+const legacy_f32 POPUP_BUTTONS_WIDTH = 260.0F;
 /* The light of the draw stops on the winner this long before loading. */
 const Uint64 ROULETTE_MS = 4000U;
 const Uint64 ROULETTE_FASTEST_MS = 80U;
@@ -39,6 +44,9 @@ legacy_u16 draw_race;
 std::string chat_text;
 bool chat_focus;
 legacy_u32 shown_message;
+
+/* The place of the player whose options are open. */
+legacy_u8 player_menu;
 
 std::string countdown(legacy_u32 seconds)
 {
@@ -87,6 +95,9 @@ std::string game_text(const NetRoom &room)
 	} else {
 		text += game.collisions != 0 ? ", with collisions" : ", without collisions";
 	}
+	if (game.cars != NET_CARS_ANY) {
+		text += std::string(". ") + net_cars_name(game.cars);
+	}
 	return text;
 }
 
@@ -102,6 +113,9 @@ std::string headline(const NetSession &session)
 			return room.players.size() < NET_MIN_RACE_PLAYERS ? "Waiting for another player"
 															  : "The host has no tracks to offer";
 		case NET_PHASE_VOTING:
+			if (room.rematch) {
+				return "Rematch: " + room.proposals[room.winner];
+			}
 			return room.track_picked() ? "Next: " + room.proposals[room.winner]
 									   : "Vote for the next track";
 		case NET_PHASE_DRAW:
@@ -175,16 +189,91 @@ std::vector<NetPlayer> listed_players(const NetRoom &room)
 	return players;
 }
 
-void draw_players(const NetClient &client)
+std::string ping_text(const NetPlayer &player)
 {
+	if (player.bot) {
+		return SCREEN_LEVELS[player.level];
+	}
+	return player.ping == 0 ? "Host" : screen_number(player.ping) + " ms";
+}
+
+/* A square with the paint of the car. */
+void draw_paint(const NetClient &client, const NetCarChoice &car)
+{
+	std::map<std::string, std::vector<legacy_u32>>::const_iterator found =
+		client.car_colors.find(car.id);
+	legacy_f32 size = ImGui::GetTextLineHeight();
+	ImVec2 corner = ImGui::GetCursorScreenPos();
+	ImGui::Dummy(ImVec2(size, size));
+	ImGui::SameLine(0.0F, size * 0.4F);
+	if (found == client.car_colors.end() || found->second.empty()) {
+		return;
+	}
+	/* The race also paints it with the first one if there are not so many. */
+	size_t paint = car.material < found->second.size() ? car.material : 0;
+	legacy_u32 color = found->second[paint];
+	ImDrawList *list = ImGui::GetWindowDrawList();
+	ImVec2 end(corner.x + size, corner.y + size);
+	list->AddRectFilled(corner, end,
+						IM_COL32(color >> LEGACY_WORD_BITS & LEGACY_U8_MAX,
+								 color >> LEGACY_BYTE_BITS & LEGACY_U8_MAX, color & LEGACY_U8_MAX,
+								 LEGACY_U8_MAX),
+						size * 0.2F);
+	list->AddRect(corner, end, ImGui::GetColorU32(SCREEN_DIM), size * 0.2F);
+}
+
+/* What the host can do with somebody else: a bot drives better or worse, and a
+ * person can be taken out. */
+void draw_player_menu(NetClient *client, legacy_f32 scale)
+{
+	if (!ImGui::BeginPopup(PLAYER_POPUP)) {
+		return;
+	}
+	NetSession &session = client->session;
+	const NetPlayer *player = session.view().player(player_menu);
+	ImVec2 size(POPUP_BUTTONS_WIDTH * scale, 0.0F);
+	if (player == NULL || session.host_rules() == NULL) {
+		ImGui::CloseCurrentPopup();
+	} else if (player->bot) {
+		ImGui::TextUnformatted(player->name.c_str());
+		for (legacy_u8 level = 0; level < NET_STUNTS_LEVEL_COUNT; ++level) {
+			ImGui::PushStyleColor(ImGuiCol_Button,
+								  level == player->level ? SCREEN_CHOSEN : SCREEN_BUTTON);
+			bool pressed = ImGui::Button(SCREEN_LEVELS[level], size);
+			ImGui::PopStyleColor();
+			if (pressed) {
+				session.host_rules()->set_bot_level(player_menu, level);
+				ImGui::CloseCurrentPopup();
+				break;
+			}
+		}
+	} else {
+		std::string number = screen_number(player_menu + 1U);
+		ImGui::TextUnformatted(player->name.c_str());
+		bool kick = ImGui::Button("Kick for 5 minutes", size);
+		bool ban = ImGui::Button("Ban forever", size);
+		if (kick || ban) {
+			net_client_say((kick ? "/KICK " : "/BAN ") + number);
+			ImGui::CloseCurrentPopup();
+		}
+	}
+	ImGui::EndPopup();
+}
+
+void draw_players(NetClient *room_client, legacy_f32 scale)
+{
+	const NetClient &client = *room_client;
 	const NetSession &session = client.session;
 	const NetRoom &room = session.view();
-	if (!ImGui::BeginTable("players", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
+	bool hosting = session.state() == NET_SESSION_HOSTING;
+	bool open_menu = false;
+	if (!ImGui::BeginTable("players", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
 		return;
 	}
 	ImGui::TableSetupColumn("Player", ImGuiTableColumnFlags_WidthStretch, COLUMN_NAME);
 	ImGui::TableSetupColumn("Car", ImGuiTableColumnFlags_WidthStretch, COLUMN_CAR);
 	ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthStretch, COLUMN_STATE);
+	ImGui::TableSetupColumn("Ping", ImGuiTableColumnFlags_WidthStretch, COLUMN_PING);
 	ImGui::TableSetupColumn("Pts", ImGuiTableColumnFlags_WidthStretch, COLUMN_POINTS);
 	/* There is nothing to choose in it with a controller. */
 	ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
@@ -196,10 +285,18 @@ void draw_players(const NetClient &client)
 		std::string car = car_name(client, player.car.id);
 		std::string state = player_state(room, player, session.race().frame_rate);
 		std::string points = screen_number(player.points);
+		std::string ping = ping_text(player);
 		ImGui::TableNextRow();
 		ImGui::TableNextColumn();
+		draw_paint(client, player.car);
 		if (player.slot == session.local_slot()) {
 			ImGui::TextColored(SCREEN_HIGHLIGHT, "%s", player.name.c_str());
+		} else if (hosting) {
+			std::string label = player.name + "###" + screen_number(player.slot);
+			if (ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_SpanAllColumns)) {
+				player_menu = player.slot;
+				open_menu = true;
+			}
 		} else {
 			ImGui::TextUnformatted(player.name.c_str());
 		}
@@ -208,9 +305,18 @@ void draw_players(const NetClient &client)
 		ImGui::TableNextColumn();
 		ImGui::TextUnformatted(state.c_str());
 		ImGui::TableNextColumn();
+		ImGui::TextUnformatted(ping.c_str());
+		ImGui::TableNextColumn();
 		ImGui::TextUnformatted(points.c_str());
 	}
 	ImGui::EndTable();
+	if (hosting) {
+		ImGui::TextColored(SCREEN_DIM, "%s", HOST_HELP);
+	}
+	if (open_menu) {
+		ImGui::OpenPopup(PLAYER_POPUP);
+	}
+	draw_player_menu(room_client, scale);
 }
 
 /* The option under the moving light: fast at first, slower at the end. */
@@ -325,6 +431,63 @@ void draw_votes(NetSession *session, legacy_f32 scale)
 		 SDL_GetTicks() - draw_started >= ROULETTE_MS) {
 		std::string winner = "Drawn: the vote of " + player_name(room, room.winner_slot);
 		ImGui::TextWrapped("%s", winner.c_str());
+	}
+}
+
+/* Each player can choose a mode, and sees how many want each one. */
+void draw_mode_votes(NetSession *session, legacy_f32 scale)
+{
+	const NetRoom &room = session->view();
+	const NetPlayer *self = room.player(session->local_slot());
+	if (!room.mode_open()) {
+		return;
+	}
+	ImGui::SeparatorText("Vote for the mode");
+	legacy_f32 gap = ImGui::GetStyle().ItemSpacing.x;
+	ImVec2 size((ImGui::GetContentRegionAvail().x - gap) / 2.0F, MODE_HEIGHT * scale);
+	ImGui::BeginDisabled(self == NULL);
+	for (legacy_u8 mode = 0; mode < NET_STUNTS_MODE_COUNT; ++mode) {
+		legacy_u32 votes = 0;
+		for (size_t index = 0; index < room.players.size(); ++index) {
+			votes += room.players[index].mode_vote == mode ? 1U : 0U;
+		}
+		std::string label = NET_MODE_NAMES[mode];
+		label += votes != 0 ? " (" + screen_number(votes) + ")" : "";
+		label += "###mode" + screen_number(mode);
+		bool chosen = self != NULL && self->mode_vote == mode;
+		if (mode % 2U != 0) {
+			ImGui::SameLine();
+		}
+		ImGui::PushStyleColor(ImGuiCol_Button, chosen ? SCREEN_CHOSEN : SCREEN_BUTTON);
+		if (ImGui::Button(label.c_str(), size)) {
+			session->vote_mode(mode);
+		}
+		ImGui::PopStyleColor();
+	}
+	ImGui::EndDisabled();
+}
+
+/* After a race: more than half of the people can repeat it. */
+void draw_rematch(NetSession *session, legacy_f32 scale)
+{
+	const NetRoom &room = session->view();
+	const NetPlayer *self = room.player(session->local_slot());
+	if (!room.rematch_open() || self == NULL) {
+		return;
+	}
+	legacy_u32 people = 0;
+	legacy_u32 wanted = 0;
+	for (size_t index = 0; index < room.players.size(); ++index) {
+		people += room.players[index].bot ? 0U : 1U;
+		wanted += room.players[index].rematch ? 1U : 0U;
+	}
+	std::string label = "Rematch (R)  " + screen_number(wanted) + "/" + screen_number(people) +
+						"###rematch";
+	ImGui::PushStyleColor(ImGuiCol_Button, self->rematch ? SCREEN_CHOSEN : SCREEN_BUTTON);
+	bool pressed = ImGui::Button(label.c_str(), ImVec2(-1.0F, VOTE_HEIGHT * scale));
+	ImGui::PopStyleColor();
+	if (pressed || screen_shortcut(ImGuiKey_R) || controller_shortcut(ImGuiKey_GamepadStart)) {
+		session->ask_rematch(!self->rematch);
 	}
 }
 
@@ -487,14 +650,17 @@ NET_LOBBY_ACTION draw_room(NetClient *client, legacy_f32 scale)
 						spacing * 3.0F;
 	ImVec2 space = ImGui::GetContentRegionAvail();
 	ImGui::BeginChild("players", ImVec2(space.x * PLAYERS_WIDTH, -bottom), PANEL_FLAGS);
-	draw_players(*client);
+	draw_players(client, scale);
 	ImGui::EndChild();
 	ImGui::SameLine();
 	ImGui::BeginChild("tracks", ImVec2(0.0F, -bottom), PANEL_FLAGS);
 	if (session.view().phase == NET_PHASE_PODIUM) {
+		draw_rematch(&session, scale);
 		draw_podium(session.view());
 	} else {
 		draw_votes(&session, scale);
+		draw_rematch(&session, scale);
+		draw_mode_votes(&session, scale);
 		draw_download(session);
 		draw_track_list(&session);
 	}

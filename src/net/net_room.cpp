@@ -8,6 +8,10 @@ const legacy_u32 MS_PER_SECOND = 1000U;
 const legacy_u32 MS_PER_MINUTE = 60000U;
 const legacy_u16 POINTS[NET_MAX_PLAYERS] = {10, 8, 6, 5, 4, 3, 2, 1};
 const size_t RECENT_TRACKS = 3U;
+/* The mark of the last one who asks for a rematch stays on the screen a moment. */
+const legacy_u32 REMATCH_MS = 1000U;
+/* Smaller changes are not worth a message. */
+const legacy_u32 PING_STEP = 5U;
 /* The first place always belongs to the host. */
 const legacy_char *const BOT_NAMES[NET_MAX_PLAYERS] = {
 	"",		   "Bot Bernie", "Bot Otto", "Bot Joe",
@@ -33,16 +37,6 @@ bool ranks_before(const NetPlayer &left, const NetPlayer &right)
 bool has_more_points(const NetPlayer &left, const NetPlayer &right)
 {
 	return left.points > right.points;
-}
-
-std::string uppercase(std::string text)
-{
-	for (size_t index = 0; index < text.size(); ++index) {
-		if (text[index] >= 'a' && text[index] <= 'z') {
-			text[index] = static_cast<legacy_char>(text[index] - 'a' + 'A');
-		}
-	}
-	return text;
 }
 
 } // namespace
@@ -75,6 +69,7 @@ NetRoomHost::NetRoomHost(legacy_u32 seed, const NetRoomTimes &phase_times)
 	: times(phase_times), dedicated(false), random(seed), last_update(0), phase_started(0),
 	  phase_length(0), changed(true)
 {
+	std::fill(bot_levels, bot_levels + NET_MAX_PLAYERS, current.game.bot_level);
 }
 
 void NetRoomHost::set_tracks(const std::vector<NetFileKey> &available)
@@ -94,10 +89,20 @@ void NetRoomHost::set_game(const NET_STUNTS_GAME &game)
 	if (game.mode != current.game.mode) {
 		clear_points();
 	}
+	if (game.bot_level != current.game.bot_level) {
+		std::fill(bot_levels, bot_levels + NET_MAX_PLAYERS, game.bot_level);
+	}
 	current.game = game;
 	changed = true;
 	if (other_choice && current.phase == NET_PHASE_VOTING) {
 		begin_waiting_or_voting();
+	}
+	for (size_t index = 0; index < current.players.size(); ++index) {
+		NetPlayer &player = current.players[index];
+		player.level = bot_levels[player.slot];
+		if (current.phase == NET_PHASE_WAITING || current.phase == NET_PHASE_VOTING) {
+			admit_car(&player);
+		}
 	}
 }
 
@@ -112,9 +117,50 @@ void NetRoomHost::set_spectators(legacy_u8 count)
 	current.spectators = count;
 }
 
+void NetRoomHost::set_bot_level(legacy_u8 slot, legacy_u8 level)
+{
+	NetPlayer *player = current.player(slot);
+	if (player != NULL && player->bot && level < NET_STUNTS_LEVEL_COUNT) {
+		bot_levels[slot] = level;
+		player->level = level;
+		changed = true;
+	}
+}
+
+void NetRoomHost::set_ping(legacy_u8 slot, legacy_u32 ping)
+{
+	NetPlayer *player = current.player(slot);
+	if (player == NULL) {
+		return;
+	}
+	/* Zero means that it is the host. */
+	ping = std::min<legacy_u32>(std::max<legacy_u32>(ping, 1U), LEGACY_U16_MAX);
+	legacy_u32 difference = ping > player->ping ? ping - player->ping : player->ping - ping;
+	if (player->ping == 0 || difference >= PING_STEP) {
+		player->ping = static_cast<legacy_u16>(ping);
+		changed = true;
+	}
+}
+
+void NetRoomHost::admit_car(NetPlayer *player)
+{
+	const NetCarChoice &wanted = wanted_cars[player->slot];
+	if (wanted.id.empty()) {
+		return;
+	}
+	player->car = wanted;
+	car_files[player->slot] = wanted_files[player->slot];
+	if (!net_cars_allow(current.game.cars, wanted.id)) {
+		player->car.id = net_cars_instead(current.game.cars, player->slot);
+		player->car.material = static_cast<legacy_u8>(player->car.material % BOT_COLORS);
+		car_files[player->slot].clear();
+	}
+	changed = true;
+}
+
 std::string NetRoomHost::pick_track(const std::string &name)
 {
-	std::string wanted = uppercase(name);
+	std::string wanted = net_uppercase(name);
 	for (size_t index = 0; index < tracks.size(); ++index) {
 		if (wanted == tracks[index].name || wanted == net_track_title(tracks[index])) {
 			picked = tracks[index];
@@ -195,6 +241,9 @@ void NetRoomHost::insert(const NetPlayer &player)
 							   static_cast<std::vector<NetPlayer>::difference_type>(position),
 						   player);
 	car_files[player.slot].clear();
+	wanted_cars[player.slot] = player.car;
+	wanted_files[player.slot].clear();
+	admit_car(current.player(player.slot));
 	changed = true;
 }
 
@@ -245,6 +294,7 @@ void NetRoomHost::change_bots()
 		bot.car.id = BOT_CARS[slot];
 		bot.car.material = slot % BOT_COLORS;
 		bot.car.transmission = 1U;
+		bot.level = bot_levels[slot];
 		insert(bot);
 		++count;
 	}
@@ -266,7 +316,8 @@ void NetRoomHost::update_bots()
 }
 
 void NetRoomHost::choose(legacy_u8 slot, const NetCarChoice &car,
-						 const std::vector<NetFileKey> &files, legacy_u8 vote)
+						 const std::vector<NetFileKey> &files, legacy_u8 vote,
+						 legacy_u8 mode_vote, bool rematch)
 {
 	NetPlayer *player = current.player(slot);
 	if (player == NULL) {
@@ -279,9 +330,20 @@ void NetRoomHost::choose(legacy_u8 slot, const NetCarChoice &car,
 	for (size_t index = 0; index < files.size(); ++index) {
 		files_match = files_match && net_file_car_id(files[index]) == car.id;
 	}
-	if (!in_race && files_match) {
-		player->car = car;
-		car_files[slot] = files;
+	if (files_match) {
+		wanted_cars[slot] = car;
+		wanted_files[slot] = files;
+		if (!in_race) {
+			admit_car(player);
+		}
+	}
+	if (current.mode_open() && mode_vote < NET_STUNTS_MODE_COUNT &&
+		player->mode_vote != mode_vote) {
+		player->mode_vote = mode_vote;
+		changed = true;
+	}
+	if (current.rematch_open() && player->rematch != rematch) {
+		player->rematch = rematch;
 		changed = true;
 	}
 	if (current.phase == NET_PHASE_VOTING && player->vote != vote &&
@@ -377,6 +439,9 @@ void NetRoomHost::update(legacy_u32 now, NetFileStore *store)
 	update_bots();
 	bool expired = phase_length != 0 && elapsed() >= phase_length;
 	bool enough = current.players.size() >= NET_MIN_RACE_PLAYERS;
+	if (current.rematch_open() && count_people() != 0 && count_rematch() == count_people()) {
+		shorten(REMATCH_MS);
+	}
 	switch (current.phase) {
 		case NET_PHASE_WAITING:
 			if (enough && !tracks.empty()) {
@@ -484,9 +549,22 @@ void NetRoomHost::shorten(legacy_u32 left)
 
 void NetRoomHost::begin_waiting_or_voting()
 {
+	/* More than half of the people want the same race again. */
+	bool rematch = current.rematch_open() && count_rematch() * 2U > count_people();
+	for (size_t index = 0; rematch && index < tracks.size(); ++index) {
+		if (tracks[index].name == last_track) {
+			picked = tracks[index];
+		}
+	}
+	current.rematch = rematch && !picked.name.empty();
 	for (size_t index = 0; index < current.players.size(); ++index) {
-		remove_racer(&current.players[index]);
-		current.players[index].vote = NET_VOTE_NONE;
+		NetPlayer &player = current.players[index];
+		remove_racer(&player);
+		/* Asking for it is also being ready. */
+		player.vote = current.rematch && player.rematch ? 0U : NET_VOTE_NONE;
+		player.mode_vote = NET_VOTE_NONE;
+		player.rematch = false;
+		admit_car(&player);
 	}
 	current.proposals.clear();
 	current.winner = NET_VOTE_NONE;
@@ -589,6 +667,7 @@ void NetRoomHost::begin_draw()
 							 ? static_cast<legacy_u8>(pick(proposed.size()))
 							 : lucky.vote;
 	}
+	draw_mode();
 	picked = NetFileKey();
 	last_track = proposed[current.winner].name;
 	recent.push_back(proposed[current.winner].name);
@@ -600,6 +679,42 @@ void NetRoomHost::begin_draw()
 		++current.cup_race;
 	}
 	set_phase(NET_PHASE_DRAW, drawn ? times.draw : times.picked);
+}
+
+/* The mode with the most votes, or one of them if there are several. */
+void NetRoomHost::draw_mode()
+{
+	if (!current.mode_open()) {
+		return;
+	}
+	size_t votes[NET_STUNTS_MODE_COUNT] = {0};
+	size_t most = 0;
+	for (size_t index = 0; index < current.players.size(); ++index) {
+		legacy_u8 vote = current.players[index].mode_vote;
+		if (vote < NET_STUNTS_MODE_COUNT) {
+			most = std::max(most, ++votes[vote]);
+		}
+	}
+	std::vector<legacy_u8> modes;
+	for (legacy_u8 mode = 0; most != 0 && mode < NET_STUNTS_MODE_COUNT; ++mode) {
+		if (votes[mode] == most) {
+			modes.push_back(mode);
+		}
+	}
+	legacy_u8 mode = modes.empty() ? current.game.mode : modes[pick(modes.size())];
+	if (mode != current.game.mode) {
+		current.game.mode = mode;
+		clear_points();
+	}
+}
+
+size_t NetRoomHost::count_rematch() const
+{
+	size_t count = 0;
+	for (size_t index = 0; index < current.players.size(); ++index) {
+		count += current.players[index].rematch && !current.players[index].bot ? 1U : 0U;
+	}
+	return count;
 }
 
 void NetRoomHost::begin_loading()

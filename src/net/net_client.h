@@ -29,6 +29,8 @@ struct NetClient {
 	bool prepared;
 	std::vector<NetFileKey> car_files;
 	std::map<std::string, std::string> car_names;
+	/* The color of each paint of a car, as red, green and blue. */
+	std::map<std::string, std::vector<legacy_u32>> car_colors;
 	/* The last things that happened, newest at the end. */
 	std::deque<std::string> messages;
 	/* Those that the screen of the race has not shown yet. */

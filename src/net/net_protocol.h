@@ -2,6 +2,7 @@
 #define STUNTS_NET_PROTOCOL_H
 
 #include "../restunts/c/legacy.h"
+#include "net_cars.h"
 #include "net_files.h"
 #include "net_game.h"
 #include "net_pose.h"
@@ -14,7 +15,7 @@
  * memory, so different platforms understand each other. Raise the version
  * whenever a message changes. */
 static const legacy_u32 NET_PROTOCOL_MAGIC = 0x4C4E5453UL; /* "STNL" */
-static const legacy_u16 NET_PROTOCOL_VERSION = 5U;
+static const legacy_u16 NET_PROTOCOL_VERSION = 6U;
 
 static const legacy_u8 NET_CHANNEL_RACE = 0U;
 static const legacy_u8 NET_CHANNEL_LOBBY = 1U;
@@ -107,6 +108,15 @@ struct NetPlayer {
 	std::string name;
 	NetCarChoice car;
 	legacy_u8 vote;
+	/* The mode that it votes for, or NET_VOTE_NONE. */
+	legacy_u8 mode_vote;
+	/* It wants the same race again. */
+	bool rematch;
+	/* Milliseconds that a message takes to go to the host and return. Zero for the
+	 * host itself and for the bots. */
+	legacy_u16 ping;
+	/* For a bot, a value of NET_STUNTS_LEVEL. */
+	legacy_u8 level;
 	/* False for somebody who entered during a race, and watches it. */
 	bool racing;
 	bool ready;
@@ -121,7 +131,8 @@ struct NetPlayer {
 	legacy_u32 progress;
 
 	NetPlayer()
-		: slot(0), vote(NET_VOTE_NONE), racing(false), ready(false), bot(false),
+		: slot(0), vote(NET_VOTE_NONE), mode_vote(NET_VOTE_NONE), rematch(false), ping(0),
+		  level(NET_STUNTS_EASY), racing(false), ready(false), bot(false),
 		  outcome(NET_OUTCOME_NONE), time(0), points(0), progress(0)
 	{
 	}
@@ -141,6 +152,8 @@ struct NetRoom {
 	/* From the draw on: the track, and the player whose vote was drawn. */
 	legacy_u8 winner;
 	legacy_u8 winner_slot;
+	/* The players asked for the same race again, and this is it. */
+	bool rematch;
 	/* How many people only watch. */
 	legacy_u8 spectators;
 	/* In slot order. */
@@ -148,7 +161,8 @@ struct NetRoom {
 
 	NetRoom()
 		: phase(NET_PHASE_WAITING), seconds_left(0), race_id(0), race_clock(0), game(),
-		  cup_race(0), winner(NET_VOTE_NONE), winner_slot(NET_NO_SLOT), spectators(0)
+		  cup_race(0), winner(NET_VOTE_NONE), winner_slot(NET_NO_SLOT), rematch(false),
+		  spectators(0)
 	{
 	}
 	const NetPlayer *player(legacy_u8 slot) const;
@@ -156,6 +170,17 @@ struct NetRoom {
 	bool track_picked() const
 	{
 		return phase == NET_PHASE_VOTING && winner != NET_VOTE_NONE;
+	}
+	/* True while the players can vote for the mode. A cup goes on until its end. */
+	bool mode_open() const
+	{
+		return phase == NET_PHASE_VOTING && game.mode_vote != 0 && cup_race == 0 && !rematch;
+	}
+	/* True while they can ask for the same race again. */
+	bool rematch_open() const
+	{
+		return phase == NET_PHASE_PODIUM ||
+			   (phase == NET_PHASE_RESULTS && game.mode != NET_STUNTS_CUP);
 	}
 };
 
@@ -211,6 +236,8 @@ struct NetMessage {
 	NetRoom room;
 	NetCarChoice car;
 	legacy_u8 vote;
+	legacy_u8 mode_vote;
+	bool rematch;
 	NetRace race;
 	std::vector<NetFileKey> files;
 	legacy_u8 outcome;
@@ -222,7 +249,7 @@ struct NetMessage {
 
 	NetMessage()
 		: type(0), version(NET_PROTOCOL_VERSION), slot(0), refusal(0), vote(NET_VOTE_NONE),
-		  outcome(NET_OUTCOME_NONE), time(0), offset(0), pose()
+		  mode_vote(NET_VOTE_NONE), rematch(false), outcome(NET_OUTCOME_NONE), time(0), offset(0), pose()
 	{
 	}
 };
@@ -231,6 +258,10 @@ NetBytes net_message_encode(const NetMessage &message);
 /* Accept only complete, well-formed messages with nothing left over. A HELLO
  * from another version decodes with just its version, to allow a clear reply. */
 bool net_message_decode(const legacy_u8 *data, size_t size, NetMessage *message);
+
+std::string net_uppercase(const std::string &text);
+/* In the order of NET_STUNTS_MODE. */
+extern const legacy_char *const NET_MODE_NAMES[NET_STUNTS_MODE_COUNT];
 
 /* Frames of the simulation as minutes, seconds and hundredths. */
 std::string net_time_text(legacy_u32 frames, legacy_u8 frame_rate);

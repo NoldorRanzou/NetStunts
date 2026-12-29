@@ -26,6 +26,11 @@ struct NetSettings {
 	bool open_port;
 	/* Look for new versions of the program. */
 	bool updates;
+	/* What the race shows: the names over the cars, and the map. */
+	bool names;
+	bool map;
+	/* Keep each race in a file, to watch it again. */
+	bool record;
 
 	NetSettings();
 };

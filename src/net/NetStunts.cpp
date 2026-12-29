@@ -317,6 +317,21 @@ void net_stunts_report(const legacy_char *text)
 	}
 }
 
+void net_stunts_get_view(struct NET_STUNTS_VIEW *view)
+{
+	NetSettings settings = net_settings_load();
+	view->names = settings.names;
+	view->map = settings.map;
+}
+
+void net_stunts_set_view(const struct NET_STUNTS_VIEW *view)
+{
+	NetSettings settings = net_settings_load();
+	settings.names = view->names != 0;
+	settings.map = view->map != 0;
+	net_settings_save(settings);
+}
+
 legacy_int net_stunts_supervise(legacy_int *result)
 {
 	return net_update_supervise(result);
@@ -395,6 +410,14 @@ void net_stunts_add_car_name(const legacy_char *id, const legacy_char *name)
 	}
 }
 
+void net_stunts_add_car_color(const legacy_char *id, legacy_u8 red, legacy_u8 green, legacy_u8 blue)
+{
+	if (client != NULL) {
+		client->car_colors[id].push_back(static_cast<legacy_u32>(red) << LEGACY_WORD_BITS |
+										 static_cast<legacy_u32>(green) << LEGACY_BYTE_BITS | blue);
+	}
+}
+
 void net_stunts_set_race_settings(legacy_u16 rules, legacy_u8 frame_rate)
 {
 	if (client != NULL) {
@@ -421,6 +444,11 @@ void net_stunts_choose_car(const legacy_char *id, legacy_u8 material, legacy_u8 
 		car.transmission = transmission;
 		client->session.choose_car(car, client->car_files);
 		client->car_files.clear();
+		legacy_u8 rule = client->session.view().game.cars;
+		if (!net_cars_allow(rule, car.id)) {
+			show_message(std::string("This room only admits these cars: ") + net_cars_name(rule) +
+						 ". You drive another one while it does.");
+		}
 	}
 }
 
@@ -504,6 +532,11 @@ legacy_u32 net_stunts_get_standings(struct NET_STUNTS_STANDING standings[NET_STU
 	return count;
 }
 
+legacy_int net_stunts_gap(legacy_u8 ahead, legacy_u8 behind, legacy_u32 *gap)
+{
+	return client != NULL && client->session.gaps().behind(ahead, behind, enet_time_get(), gap);
+}
+
 legacy_int net_stunts_next_notice(legacy_char notice[NET_STUNTS_NOTICE_SIZE])
 {
 	while (client != NULL && !client->notices.empty()) {
@@ -561,6 +594,7 @@ legacy_u32 net_stunts_get_rivals(struct NET_STUNTS_RIVAL rivals[NET_STUNTS_MAX_R
 			rival.material = player.car.material;
 			rival.transmission = player.car.transmission;
 			rival.bot = client->session.is_bot(player.slot);
+			rival.level = player.level;
 			++count;
 		}
 	}

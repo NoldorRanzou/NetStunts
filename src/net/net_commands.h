@@ -71,6 +71,9 @@ class NetCommands
 	void time_limit(const Words &words);
 	void collisions(const Words &words);
 	void bots(const Words &words);
+	void bot_level(const Words &words);
+	void cars(const Words &words);
+	void mode_vote(const Words &words);
 	void start(const Words &words);
 	void end_race(const Words &words);
 	void votes(const Words &words);
@@ -91,6 +94,5 @@ class NetCommands
 
 /* The name of a game as the commands write it. */
 const legacy_char *net_mode_word(legacy_u8 mode);
-std::string net_uppercase(const std::string &text);
 
 #endif

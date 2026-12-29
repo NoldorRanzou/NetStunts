@@ -11,6 +11,8 @@ namespace
 /* In the order of NET_STUNTS_MODE. */
 const legacy_char *const MODE_WORDS[NET_STUNTS_MODE_COUNT] = {"CLASSIC", "TIMETRIAL", "LAPS",
 															  "CUP"};
+/* In the order of NET_STUNTS_LEVEL. */
+const legacy_char *const LEVEL_WORDS[NET_STUNTS_LEVEL_COUNT] = {"EASY", "MEDIUM", "HARD"};
 const legacy_u32 MAX_PING_LIMIT = 5000U;
 const legacy_u32 MIN_PING_LIMIT = 50U;
 const size_t TRACKS_PER_LINE = 5U;
@@ -30,6 +32,9 @@ const legacy_char CONFIG_START[] =
 	"#TIMELIMIT 5\n"
 	"#COLLISIONS ON\n"
 	"#BOTS 3\n"
+	"#BOTLEVEL MEDIUM\n"
+	"#CARS ANY\n"
+	"#MODEVOTE OFF\n"
 	"#TRACKVOTE ON\n"
 	"#VOTES ON\n"
 	"#MAXPING 400\n"
@@ -67,17 +72,6 @@ const legacy_char *net_mode_word(legacy_u8 mode)
 	return MODE_WORDS[mode];
 }
 
-std::string net_uppercase(const std::string &text)
-{
-	std::string result = text;
-	for (size_t index = 0; index < result.size(); ++index) {
-		if (result[index] >= 'a' && result[index] <= 'z') {
-			result[index] = static_cast<legacy_char>(result[index] - 'a' + 'A');
-		}
-	}
-	return result;
-}
-
 const NetCommands::Command NetCommands::COMMANDS[] = {
 	{"HELP", "", "Shows this list", &NetCommands::help},
 	{"STATUS", "", "The room, the race and the options", &NetCommands::status},
@@ -96,6 +90,12 @@ const NetCommands::Command NetCommands::COMMANDS[] = {
 	{"TIMELIMIT", "1-9", "Minutes of a time trial", &NetCommands::time_limit},
 	{"COLLISIONS", "ON|OFF", "Whether the cars push each other", &NetCommands::collisions},
 	{"BOTS", "0-7", "Places that bots fill until players take them", &NetCommands::bots},
+	{"BOTLEVEL", "level [n]", "EASY, MEDIUM or HARD, for all the bots or only one",
+	 &NetCommands::bot_level},
+	{"CARS", "rule", "ANY, RACE, SPORT, RALLY, or one for everybody: COUN, P962...",
+	 &NetCommands::cars},
+	{"MODEVOTE", "ON|OFF", "The players also vote for the mode of each race",
+	 &NetCommands::mode_vote},
 	{"START", "", "Goes on without waiting for the others", &NetCommands::start},
 	{"ENDRACE", "", "Ends the race with the results so far", &NetCommands::end_race},
 	{"VOTES", "ON|OFF", "The players can vote with !help", &NetCommands::votes},
@@ -273,7 +273,9 @@ void NetCommands::status(const Words &)
 	const NET_STUNTS_GAME &game = room.game;
 	say("Mode " + std::string(MODE_WORDS[game.mode]) + ", laps " + number_text(game.laps) +
 		", time limit " + number_text(game.minutes) + " min, collisions " +
-		switch_text(game.collisions != 0) + ", bots " + number_text(game.bots));
+		switch_text(game.collisions != 0) + ", bots " + number_text(game.bots) + " " +
+		LEVEL_WORDS[game.bot_level] + ", cars " + net_cars_word(game.cars) + ", mode vote " +
+		switch_text(game.mode_vote != 0));
 	say("Track vote " + switch_text(game.host_picks == 0) + ", player votes " +
 		switch_text(votes_allowed) + ", public list " + switch_text(in_list) + ", UPnP " +
 		switch_text(open_port) + ", password " +
@@ -485,6 +487,68 @@ void NetCommands::bots(const Words &words)
 		NET_STUNTS_GAME game = session->view().game;
 		game.bots = static_cast<legacy_u8>(number);
 		change_game(game, "Bots: " + number_text(number));
+	}
+}
+
+void NetCommands::bot_level(const Words &words)
+{
+	std::string wanted = words.size() >= 2U ? net_uppercase(words[1]) : "";
+	legacy_u8 level = 0;
+	while (level < NET_STUNTS_LEVEL_COUNT && wanted != LEVEL_WORDS[level]) {
+		++level;
+	}
+	if (level == NET_STUNTS_LEVEL_COUNT) {
+		say("BOTLEVEL needs EASY, MEDIUM or HARD.");
+		return;
+	}
+	if (words.size() == 2U) {
+		NET_STUNTS_GAME game = session->view().game;
+		/* Also those that had another one. */
+		for (legacy_u8 slot = 0; slot < NET_MAX_PLAYERS; ++slot) {
+			session->host_rules()->set_bot_level(slot, level);
+		}
+		game.bot_level = level;
+		change_game(game, "The bots are now " + wanted);
+		return;
+	}
+	NetPerson person;
+	if (find_person(rest(words, 2U), &person)) {
+		if (person.bot) {
+			session->host_rules()->set_bot_level(static_cast<legacy_u8>(person.number - 1U),
+												 level);
+			session->announce(person.name + " is now " + wanted + ".");
+		} else {
+			say(person.name + " is not a bot.");
+		}
+	}
+}
+
+void NetCommands::cars(const Words &words)
+{
+	std::string wanted = net_uppercase(rest(words));
+	for (legacy_u8 rule = 0; rule < NET_CARS_RULE_COUNT; ++rule) {
+		if (wanted == net_cars_word(rule)) {
+			NET_STUNTS_GAME game = session->view().game;
+			game.cars = rule;
+			change_game(game, std::string("Cars: ") + net_cars_name(rule));
+			return;
+		}
+	}
+	say("CARS needs ANY, RACE, SPORT, RALLY or one of these cars:");
+	std::string line;
+	for (legacy_u8 rule = 1U + NET_CARS_CLASS_COUNT; rule < NET_CARS_RULE_COUNT; ++rule) {
+		line += std::string(net_cars_word(rule)) + " ";
+	}
+	say(line);
+}
+
+void NetCommands::mode_vote(const Words &words)
+{
+	bool on;
+	if (read_switch(words, &on)) {
+		NET_STUNTS_GAME game = session->view().game;
+		game.mode_vote = on ? 1U : 0U;
+		change_game(game, on ? "The players vote for the mode" : "The host chooses the mode");
 	}
 }
 

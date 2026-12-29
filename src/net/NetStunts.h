@@ -50,6 +50,8 @@ struct NET_STUNTS_RIVAL {
 	legacy_u8 transmission;
 	/* Nonzero if this computer drives it. */
 	legacy_u8 bot;
+	/* How well it drives: a value of NET_STUNTS_LEVEL. */
+	legacy_u8 level;
 	legacy_char car_id[NET_STUNTS_CAR_ID_SIZE];
 	legacy_char name[NET_STUNTS_PLAYER_NAME_SIZE];
 };
@@ -64,6 +66,12 @@ struct NET_STUNTS_STANDING {
 	/* Finish time in simulation frames, the best one in a time trial, or zero. */
 	legacy_u32 time;
 	legacy_char name[NET_STUNTS_PLAYER_NAME_SIZE];
+};
+
+/* What a player can hide of the screen of the race. */
+struct NET_STUNTS_VIEW {
+	legacy_u8 names;
+	legacy_u8 map;
 };
 
 /* What the host of a dedicated server asked for in its console. */
@@ -107,6 +115,9 @@ void net_stunts_start_updates(void);
 legacy_int net_stunts_install_update(void);
 /* The same for a dedicated server, which ends with this result. */
 legacy_int net_stunts_update_server(legacy_int *result);
+/* The options of the player, which stay for the next time. */
+void net_stunts_get_view(struct NET_STUNTS_VIEW *view);
+void net_stunts_set_view(const struct NET_STUNTS_VIEW *view);
 /* Nonzero if nobody plays on this computer: it only has the room. */
 legacy_int net_stunts_dedicated(void);
 /* Nonzero if this program must open a window, or play sounds. */
@@ -126,6 +137,8 @@ void net_stunts_add_track(const legacy_char *name, const legacy_char *path, cons
 void net_stunts_tracks_ready(void);
 /* The full name of a car, for the list of players. */
 void net_stunts_add_car_name(const legacy_char *id, const legacy_char *name);
+/* The color of its next paint, for the same list. */
+void net_stunts_add_car_color(const legacy_char *id, legacy_u8 red, legacy_u8 green, legacy_u8 blue);
 /* The rules that the races of this player's room will use. */
 void net_stunts_set_race_settings(legacy_u16 rules, legacy_u8 frame_rate);
 /* Add the files of a car that does not come with the game, then choose it. */
@@ -156,6 +169,9 @@ legacy_u32 net_stunts_clock(void);
 legacy_int net_stunts_rival_pose(legacy_u8 slot, legacy_u32 clock, struct NET_STUNTS_POSE *pose);
 /* Fill in all the cars of the race from first to last, and return how many. */
 legacy_u32 net_stunts_get_standings(struct NET_STUNTS_STANDING standings[NET_STUNTS_MAX_CARS]);
+/* How long ago the car of the first slot was where the second one is now, in
+ * milliseconds. Returns zero if it has not been there. */
+legacy_int net_stunts_gap(legacy_u8 ahead, legacy_u8 behind, legacy_u32 *gap);
 /* Take the next thing that happened in the race. Returns zero if there is none. */
 legacy_int net_stunts_next_notice(legacy_char notice[NET_STUNTS_NOTICE_SIZE]);
 /* Fill in the race to drive. Returns zero if there is none. */

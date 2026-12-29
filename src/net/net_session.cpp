@@ -52,9 +52,9 @@ const legacy_char *refusal_text(legacy_u8 reason)
 NetSession::NetSession(const std::string &download_directory)
 	: host(NULL), server(NULL), current_state(NET_SESSION_CLOSED), state_since(0),
 	  own_slot(NET_HOST_SLOT), received_at(0), files(download_directory), driving_rules(0),
-	  frame_rate(0), game(), own_vote(NET_VOTE_NONE), ready_race(0), finished_race(0),
-	  left_race(0), on_grid(false), race_start(0), own_progress(0), max_ping(0),
-	  max_spectators(NET_MAX_SPECTATORS)
+	  frame_rate(0), game(), own_vote(NET_VOTE_NONE), own_mode_vote(NET_VOTE_NONE),
+	  own_rematch(false), ready_race(0), finished_race(0), left_race(0), on_grid(false), race_start(0), own_progress(0), max_ping(0),
+	  max_spectators(NET_MAX_SPECTATORS), pings_at(0)
 {
 	server_address.host = ENET_HOST_ANY;
 	server_address.port = ENET_PORT_ANY;
@@ -253,19 +253,43 @@ void NetSession::vote(legacy_u8 choice)
 	send_choice();
 }
 
+void NetSession::vote_mode(legacy_u8 mode)
+{
+	own_mode_vote = mode;
+	send_choice();
+}
+
+void NetSession::ask_rematch(bool wanted)
+{
+	own_rematch = wanted;
+	send_choice();
+}
+
+void NetSession::follow_choices(const NetRoom &room)
+{
+	const NetPlayer *self = room.player(own_slot);
+	if (room.phase == NET_PHASE_VOTING) {
+		own_vote = self != NULL ? self->vote : NET_VOTE_NONE;
+		own_mode_vote = self != NULL ? self->mode_vote : NET_VOTE_NONE;
+	}
+	own_rematch = self != NULL && self->rematch;
+}
+
 void NetSession::send_choice()
 {
 	if (own_car.id.empty()) {
 		return;
 	}
 	if (rules) {
-		rules->choose(own_slot, own_car, own_files, own_vote);
+		rules->choose(own_slot, own_car, own_files, own_vote, own_mode_vote, own_rematch);
 	} else if (current_state == NET_SESSION_JOINED) {
 		NetMessage message;
 		message.type = NET_MESSAGE_CHOICE;
 		message.car = own_car;
 		message.files = own_files;
 		message.vote = own_vote;
+		message.mode_vote = own_mode_vote;
+		message.rematch = own_rematch;
 		send(server, message);
 	}
 }
@@ -321,6 +345,7 @@ void NetSession::prepare_race(const NetRace &race)
 	current_race = race;
 	on_grid = false;
 	own_progress = 0;
+	trips.reset();
 	for (size_t slot = 0; slot < NET_MAX_PLAYERS; ++slot) {
 		motions[slot].reset(race.frame_rate);
 	}
@@ -361,6 +386,7 @@ void NetSession::send_pose(legacy_u8 slot, const NET_STUNTS_POSE &pose)
 	message.pose = pose;
 	if (slot == own_slot) {
 		own_progress = pose.progress;
+		trips.add(slot, pose.progress, enet_time_get());
 	}
 	if (!rules) {
 		send(server, message);
@@ -381,6 +407,7 @@ bool NetSession::receive_pose(const NetMessage &message)
 		return false;
 	}
 	motions[message.slot].add(message.pose, enet_time_get());
+	trips.add(message.slot, message.pose.progress, enet_time_get());
 	if (rules) {
 		events.pose(*player, view(), message.pose, enet_time_get());
 		rules->advance(message.slot, message.pose.progress);
@@ -526,6 +553,10 @@ void NetSession::log_changes(const NetRoom &before, const NetRoom &after)
 	}
 	if (after.phase == NET_PHASE_DRAW) {
 		write_log("Next track: " + after.proposals[after.winner] + ".");
+		if (before.game.mode != after.game.mode) {
+			write_log(std::string("The players chose the mode ") + NET_MODE_NAMES[after.game.mode] +
+					  ".");
+		}
 	} else if (after.phase == NET_PHASE_RACING) {
 		write_log("The race starts.");
 	}
@@ -635,6 +666,8 @@ void NetSession::clear_room()
 	left_race = 0;
 	on_grid = false;
 	own_vote = NET_VOTE_NONE;
+	own_mode_vote = NET_VOTE_NONE;
+	own_rematch = false;
 	own_slot = NET_HOST_SLOT;
 	room_name.clear();
 }
@@ -759,14 +792,15 @@ bool NetSession::client_room_message(const NetMessage &message)
 				(room.phase == NET_PHASE_DRAW && room.winner == NET_VOTE_NONE)) {
 				return false;
 			}
-			if (room.phase == NET_PHASE_VOTING) {
-				/* The host starts the vote again when it changes the track. */
-				const NetPlayer *self = room.player(own_slot);
-				own_vote = self != NULL ? self->vote : NET_VOTE_NONE;
-			}
+			follow_choices(room);
 			if (entering) {
 				set_state(NET_SESSION_JOINED);
 				write_log("Entered the room \"" + room_name + "\".");
+				const NetPlayer *self = room.player(own_slot);
+				if (self != NULL && self->name != settings.name) {
+					write_log("Somebody here has your name. You are " + self->name + ".");
+					settings.name = self->name;
+				}
 			} else {
 				log_changes(received_room, room);
 			}

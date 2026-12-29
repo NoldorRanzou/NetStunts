@@ -140,6 +140,14 @@ void test_protocol()
 	player.outcome = NET_OUTCOME_FINISHED;
 	player.time = 70000;
 	player.points = 10;
+	player.mode_vote = NET_STUNTS_CUP;
+	player.rematch = true;
+	player.level = NET_STUNTS_HARD;
+	player.ping = 300;
+	room.room.rematch = true;
+	room.room.game.cars = NET_CARS_RULE_COUNT - 1U;
+	room.room.game.bot_level = NET_STUNTS_HARD;
+	room.room.game.mode_vote = 1U;
 	room.room.players.push_back(player);
 	read = check_message(room);
 	const NetPlayer *beto = read.room.player(3);
@@ -147,6 +155,10 @@ void test_protocol()
 		  !beto->ready && beto->time == 70000 && beto->points == 10 && beto->car.material == 2);
 	CHECK(read.room.winner == 1 && read.room.seconds_left == 300 && read.room.race_id == 7 &&
 		  read.room.proposals[1] == "TWO" && read.room.player(1) == NULL);
+	CHECK(beto != NULL && beto->mode_vote == NET_STUNTS_CUP && beto->rematch &&
+		  beto->level == NET_STUNTS_HARD && beto->ping == 300);
+	CHECK(read.room.rematch && read.room.game.cars == NET_CARS_RULE_COUNT - 1U &&
+		  read.room.game.bot_level == NET_STUNTS_HARD && read.room.game.mode_vote == 1U);
 	room.room.players[0].slot = 3;
 	bytes = net_message_encode(room);
 	CHECK(!net_message_decode(&bytes[0], bytes.size(), &read));
@@ -188,7 +200,7 @@ void test_protocol()
 		  read.pose.rotation[1] == -300 && read.pose.suspension[3] == -7 &&
 		  read.pose.rpm == 9000 && read.pose.progress == 80000);
 
-	const legacy_u8 expected_hello[] = {1, 'S', 'T', 'N', 'L', 5, 0, 2, 'Y', 'o', 0, 1};
+	const legacy_u8 expected_hello[] = {1, 'S', 'T', 'N', 'L', 6, 0, 2, 'Y', 'o', 0, 1};
 	NetMessage hello;
 	hello.type = NET_MESSAGE_HELLO;
 	hello.text = "Yo";
@@ -469,6 +481,134 @@ void test_bots()
 	room.update(now, &store);
 	room.update(now, &store);
 	CHECK(room.room().players.size() == 4 && room.room().player(7) != NULL);
+}
+
+/* What the players ask for between two races, and the cars that a room admits. */
+void test_choices()
+{
+	const std::vector<NetFileKey> no_files;
+	NetRoomTimes times;
+	NetFileStore store(DOWNLOADS);
+	NetRoomHost room(1, times);
+	room.set_tracks(tracks_named({"A", "B", "C", "D"}));
+	NET_STUNTS_GAME game = game_of(NET_STUNTS_CLASSIC, 4);
+	game.mode_vote = 1U;
+	game.bot_level = NET_STUNTS_HARD;
+	room.set_game(game);
+	NetCarChoice car;
+	car.id = "VETT";
+	legacy_u32 now = 1000;
+	for (legacy_u8 slot = 0; slot < 3U; ++slot) {
+		CHECK(room.join("P") == slot);
+		room.choose(slot, car, no_files, NET_VOTE_NONE);
+	}
+	room.update(now, &store);
+	room.update(now, &store);
+	CHECK(room.room().mode_open() && room.room().player(7)->level == NET_STUNTS_HARD);
+	room.set_bot_level(7, NET_STUNTS_EASY);
+	room.set_bot_level(0, NET_STUNTS_HARD);
+	CHECK(room.room().player(7)->level == NET_STUNTS_EASY &&
+		  room.room().player(6)->level == NET_STUNTS_HARD &&
+		  room.room().player(0)->level != NET_STUNTS_HARD);
+
+	/* The cars return when the room admits all of them again. */
+	for (legacy_u8 rule = 0; rule < NET_CARS_RULE_COUNT; ++rule) {
+		game.cars = rule;
+		room.set_game(game);
+		for (size_t index = 0; index < room.room().players.size(); ++index) {
+			CHECK(net_cars_allow(rule, room.room().players[index].car.id));
+		}
+	}
+	CHECK(room.room().player(7)->level == NET_STUNTS_EASY);
+	game.cars = NET_CARS_ANY;
+	room.set_game(game);
+	CHECK(room.room().player(1)->car.id == "VETT");
+	CHECK(!net_cars_allow(1, "ZZZZ") && net_cars_allow(NET_CARS_ANY, "ZZZZ"));
+
+	/* Two votes for a mode against one. */
+	room.choose(0, car, no_files, 0, NET_STUNTS_LAPS);
+	room.choose(1, car, no_files, 0, NET_STUNTS_LAPS);
+	room.choose(2, car, no_files, 0, NET_STUNTS_TIME_TRIAL);
+	start_race(&room, &store, times, &now);
+	CHECK(room.race().game.mode == NET_STUNTS_LAPS);
+	std::string track = room.race().track.name;
+	for (legacy_u8 slot = 0; slot < NET_MAX_PLAYERS; ++slot) {
+		room.finish(slot, room.race().id, NET_OUTCOME_FINISHED, 100U + slot);
+	}
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_RESULTS && room.room().rematch_open());
+
+	/* More than half want the same race, which needs no other vote. */
+	room.choose(0, car, no_files, 0, NET_VOTE_NONE, true);
+	room.choose(1, car, no_files, 0, NET_VOTE_NONE, true);
+	now += times.results;
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_VOTING && room.room().rematch &&
+		  room.room().track_picked() && !room.room().mode_open());
+	CHECK(room.room().player(0)->vote == 0 && room.room().player(2)->vote == NET_VOTE_NONE &&
+		  !room.room().player(0)->rematch);
+	start_race(&room, &store, times, &now);
+	CHECK(room.race().track.name == track && room.race().game.mode == NET_STUNTS_LAPS);
+	for (legacy_u8 slot = 0; slot < NET_MAX_PLAYERS; ++slot) {
+		room.finish(slot, room.race().id, NET_OUTCOME_FINISHED, 100U + slot);
+	}
+	room.update(now, &store);
+
+	/* One of three is not enough. */
+	room.choose(0, car, no_files, 0, NET_VOTE_NONE, true);
+	now += times.results;
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_VOTING && !room.room().rematch &&
+		  !room.room().track_picked());
+
+	room.set_ping(1, 80);
+	room.set_ping(1, 82);
+	CHECK(room.room().player(1)->ping == 80 && room.room().player(0)->ping == 0);
+	room.set_ping(1, 90);
+	CHECK(room.room().player(1)->ping == 90);
+}
+
+void test_gaps()
+{
+	NetGaps gaps;
+	gaps.reset();
+	legacy_u32 gap = 0;
+	CHECK(!gaps.behind(0, 1, 0, &gap));
+	/* Both at the same speed, and the second one starts two seconds later. */
+	for (legacy_u32 time = 0; time <= 10000U; time += 50U) {
+		gaps.add(0, 1000U + time, time);
+		gaps.add(1, time < 2000U ? 1000U : time - 1000U, time);
+	}
+	CHECK(gaps.behind(0, 1, 10000U, &gap) && gap >= 1900U && gap <= 2100U);
+	CHECK(!gaps.behind(1, 0, 10000U, &gap));
+	/* A lap that appears and disappears does not count. */
+	gaps.add(1, 90000U, 10050U);
+	gaps.add(1, 9100U, 10100U);
+	CHECK(gaps.behind(0, 1, 10100U, &gap) && gap >= 1900U && gap <= 2100U);
+	gaps.add(1, 90000U, 10200U);
+	gaps.add(1, 90100U, 12000U);
+	CHECK(gaps.behind(1, 0, 12000U, &gap));
+}
+
+/* The names of a room never repeat, not even those of the bots. */
+void test_names()
+{
+	std::string error;
+	NetSession host(DOWNLOADS);
+	CHECK(host.open(options_for(NET_MODE_HOST, "Ana"), &error));
+	NetSession first(DOWNLOADS);
+	NetSession second(DOWNLOADS);
+	Sessions all = {&host, &first};
+	CHECK(first.open(options_for(NET_MODE_CLIENT, "ana"), &error));
+	CHECK(run_until(all, [&]() { return first.state() == NET_SESSION_JOINED; }));
+	all.push_back(&second);
+	CHECK(second.open(options_for(NET_MODE_CLIENT, "Ana"), &error));
+	CHECK(run_until(all, [&]() { return second.state() == NET_SESSION_JOINED; }));
+	CHECK(host.players().size() == 3 && host.players()[1].name == "PLAYER2" &&
+		  host.players()[2].name == "PLAYER3");
+	CHECK(second.options().name == "PLAYER3");
+	CHECK(run_until(all, [&]() { return second.players()[1].ping != 0; }));
+	CHECK(second.players()[0].ping == 0);
 }
 
 void test_modes()
@@ -763,6 +903,9 @@ int main()
 	test_motion();
 	test_bots();
 	test_modes();
+	test_choices();
+	test_gaps();
+	test_names();
 	test_room();
 	test_race();
 	test_host_side();
