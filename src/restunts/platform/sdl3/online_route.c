@@ -180,6 +180,16 @@ void online_route_restore(struct ROUTE_PLACES *places, struct CARSTATE *car, str
 	init_carstate_from_simd(car, simd, place->car_transmission, place->car_position.lx,
 							place->car_position.ly - ROUTE_BODY_HEIGHT, place->car_position.lz,
 							place->car_rotate.x);
+	/* That puts the wheels a little under the car, which only works on the ground: an
+	 * elevated road, seen from below, is something to crash into. */
+	memcpy(car->car_wheel_contact_positions, place->car_wheel_contact_positions,
+		   sizeof(car->car_wheel_contact_positions));
+	memcpy(car->car_body_corner_positions, place->car_body_corner_positions,
+		   sizeof(car->car_body_corner_positions));
+	memcpy(car->car_suspension_deflection, place->car_suspension_deflection,
+		   sizeof(car->car_suspension_deflection));
+	memcpy(car->car_surfaceWhl, place->car_surfaceWhl, sizeof(car->car_surfaceWhl));
+	car->car_previous_position = car->car_position;
 	car->car_route_index = place->car_route_index;
 	car->car_route_point_index = place->car_route_point_index;
 	car->car_route_target = place->car_route_target;
