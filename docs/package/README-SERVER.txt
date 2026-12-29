@@ -25,7 +25,7 @@ them from the server.
 
 LIST OF ROOMS
 -------------
-NetStunts-Master.exe keeps the public list of rooms, on UDP port 27000. Only the
+NetStunts-Master.exe keeps the public list of rooms, on UDP port 27200. Only the
 owner of the list needs it. It does not use the files of Stunts.
 
 

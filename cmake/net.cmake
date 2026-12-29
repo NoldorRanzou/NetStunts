@@ -19,7 +19,7 @@ endif()
 
 # The automatic updates look for the packages of this version or a later one in
 # the releases of a repository of GitHub. Without it, there are no updates.
-set(NETSTUNTS_VERSION 1.0)
+set(NETSTUNTS_VERSION 1.0.1)
 set(NETSTUNTS_REPOSITORY "" CACHE STRING "Owner and name of the repository with the releases")
 set(NETSTUNTS_UPDATE_TEST "" CACHE STRING "Address that replaces GitHub in a test of the updates")
 mark_as_advanced(NETSTUNTS_UPDATE_TEST)
@@ -29,7 +29,10 @@ mark_as_advanced(NETSTUNTS_UPDATE_TEST)
 set(NETSTUNTS_ICON "${CMAKE_SOURCE_DIR}/assets/icon/netstunts.ico")
 if(WIN32)
     enable_language(RC)
-    string(REPLACE "." "," NETSTUNTS_NUMBERS "${NETSTUNTS_VERSION}.0.0")
+    # Windows wants four numbers.
+    string(REGEX MATCH "^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+" NETSTUNTS_NUMBERS
+        "${NETSTUNTS_VERSION}.0.0.0")
+    string(REPLACE "." "," NETSTUNTS_NUMBERS "${NETSTUNTS_NUMBERS}")
 endif()
 function(netstunts_describe target program_description)
     if(WIN32)

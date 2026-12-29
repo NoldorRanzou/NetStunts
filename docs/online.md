@@ -179,7 +179,7 @@ and `bans.txt` the addresses that cannot enter.
 
 ## List of rooms
 
-`NetStunts-Master.exe` keeps the list, on UDP port 27000 or the one of `-port`.
+`NetStunts-Master.exe` keeps the list, on UDP port 27200 or the one of `-port`.
 Each public room writes to it every 10 seconds, and disappears when it stops. The
 games ask it for the list, and measure the ping of each room themselves. It needs
 no game data, and `master.log` keeps what happens.

@@ -18,7 +18,7 @@
  * Questions are padded so that no answer is longer than its question, which
  * makes them useless to flood somebody else. */
 
-static const legacy_u16 NET_MASTER_PORT = 27000U;
+static const legacy_u16 NET_MASTER_PORT = 27200U;
 static const legacy_u32 NET_HEARTBEAT_MS = 10000U;
 /* The master server forgets the rooms that say nothing for this long. */
 static const legacy_u32 NET_ROOM_TIMEOUT_MS = 35000U;

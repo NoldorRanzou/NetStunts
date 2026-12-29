@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-/* The master server owns port 27000, so rooms normally use the next one. */
+/* The usual port of a room. The list of rooms has its own, NET_MASTER_PORT. */
 static const legacy_u16 NET_DEFAULT_PORT = 27001U;
 static const legacy_u32 NET_PORT_MIN = 1U;
 static const legacy_u32 NET_PORT_MAX = LEGACY_U16_MAX;
