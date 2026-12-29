@@ -1,5 +1,8 @@
 #include "menu_online_sign.h"
+#include "../externs.h"
 #include "../shape2d/shape2d.h"
+#include "../ui/ui_dialog.h"
+#include "../video/video_color.h"
 
 #define SIGN_LEFT 256
 #define SIGN_TOP 73
@@ -58,5 +61,23 @@ void menu_online_sign_draw(void)
 								 (legacy_s16)(SIGN_TEXT_TOP + row), 1, 1, SIGN_WHITE);
 			}
 		}
+	}
+}
+
+enum MENU_OPPONENT_CHOICE menu_online_ask_opponent(void)
+{
+	static legacy_s8 question[] =
+		"Who do you want to race against?]}[ One opponent, as in the original ]"
+		"[ Up to 7 bots, with laps or a cup ]";
+	legacy_u16 choice =
+		show_dialog(DIALOG_TYPE_MENU, DIALOG_SAVE_BACKGROUND, question, DIALOG_AUTO_POSITION,
+					DIALOG_AUTO_POSITION, VIDEO_UI_COLOR(dialog_border_color), 0, 0);
+	switch (choice) {
+		case 0:
+			return MENU_OPPONENT_CLASSIC;
+		case 1:
+			return MENU_OPPONENT_BOTS;
+		default:
+			return MENU_OPPONENT_BACK;
 	}
 }

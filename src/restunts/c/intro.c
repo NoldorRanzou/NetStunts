@@ -152,6 +152,21 @@ static void intro_draw_native_audio_notice(void)
 }
 #endif
 
+#ifdef RESTUNTS_ONLINE
+#define INTRO_CREDIT_TOP 164
+#define INTRO_CREDIT_LINE_HEIGHT 10
+
+/* Who made the online game, under the first page. */
+static void intro_draw_online_credit(void)
+{
+	static legacy_s8 author[] = "NetStunts by Noldor Ranzou";
+	static legacy_s8 origin[] = "based on Chocolate Stunts";
+	intro_draw_text(author, font_centered_text_x(author), INTRO_CREDIT_TOP, INTRO_SCREEN_COLOR, 0);
+	intro_draw_text(origin, font_centered_text_x(origin),
+					INTRO_CREDIT_TOP + INTRO_CREDIT_LINE_HEIGHT, INTRO_SCREEN_COLOR, 0);
+}
+#endif
+
 static legacy_s16 run_intro(void far *audio_resource)
 {
 #ifdef RESTUNTS_AMIGA
@@ -169,6 +184,9 @@ static legacy_s16 run_intro(void far *audio_resource)
 
 	shape = (struct SHAPE2D far *)locate_shape_fatal((legacy_s8 far *)ui_temp_resource, "prod");
 	sprite_shape_to_1_alt(shape);
+#ifdef RESTUNTS_ONLINE
+	intro_draw_online_credit();
+#endif
 	legacy_s16 result = intro_blit_to_video(render_window_sprite, -1);
 	/* Finish title loading and drawing before music starts: DOS sends timer-driven
 	 * notes directly to OPL, so a delayed first timer pump shortens the opening. */

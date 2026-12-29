@@ -53,8 +53,10 @@ NetSession::NetSession(const std::string &download_directory)
 	: host(NULL), server(NULL), current_state(NET_SESSION_CLOSED), state_since(0),
 	  own_slot(NET_HOST_SLOT), received_at(0), files(download_directory), driving_rules(0),
 	  frame_rate(0), game(), own_vote(NET_VOTE_NONE), own_mode_vote(NET_VOTE_NONE),
-	  own_rematch(false), ready_race(0), finished_race(0), left_race(0), on_grid(false), race_start(0), own_progress(0), max_ping(0),
-	  max_spectators(NET_MAX_SPECTATORS), pings_at(0)
+	  own_rematch(false), ready_race(0), finished_race(0), left_race(0), on_grid(false),
+	  race_start(0), own_progress(0), max_ping(0), max_spectators(NET_MAX_SPECTATORS), pings_at(0),
+	  keeps_races(false), recording_since(0), replay_next(0), replay_time(0), replay_updated_at(0),
+	  replay_speed(0), replay_paused(false)
 {
 	server_address.host = ENET_HOST_ANY;
 	server_address.port = ENET_PORT_ANY;
@@ -147,12 +149,17 @@ void NetSession::close()
 	server = NULL;
 	peers.clear();
 	rules.reset();
+	replay.reset();
 	clear_room();
 	set_state(NET_SESSION_CLOSED);
 }
 
 void NetSession::update()
 {
+	if (replay) {
+		update_replay();
+		return;
+	}
 	if (host == NULL) {
 		return;
 	}
@@ -204,7 +211,7 @@ legacy_u32 NetSession::seconds_left() const
 {
 	legacy_u32 left = view().seconds_left;
 	if (!rules) {
-		legacy_u32 passed = (enet_time_get() - received_at) / MS_PER_SECOND;
+		legacy_u32 passed = (clock() - received_at) / MS_PER_SECOND;
 		left = left > passed ? left - passed : 0;
 	}
 	return left;
@@ -362,7 +369,7 @@ void NetSession::wait_on_grid()
 /* The host sends its clock, and the message took a while to arrive. */
 void NetSession::follow_race_clock(const NetRoom &room, enet_uint32 delay)
 {
-	race_start = enet_time_get() - static_cast<enet_uint32>(room.race_clock) - delay;
+	race_start = clock() - static_cast<enet_uint32>(room.race_clock) - delay;
 }
 
 bool NetSession::race_clock(legacy_s32 *clock) const
@@ -370,13 +377,13 @@ bool NetSession::race_clock(legacy_s32 *clock) const
 	if (view().phase != NET_PHASE_RACING) {
 		return false;
 	}
-	*clock = static_cast<legacy_s32>(enet_time_get() - race_start);
+	*clock = static_cast<legacy_s32>(this->clock() - race_start);
 	return true;
 }
 
 void NetSession::send_pose(legacy_u8 slot, const NET_STUNTS_POSE &pose)
 {
-	if (!showing(current_race.id)) {
+	if (!showing(current_race.id) || replay) {
 		return;
 	}
 	NetMessage message;
@@ -386,7 +393,10 @@ void NetSession::send_pose(legacy_u8 slot, const NET_STUNTS_POSE &pose)
 	message.pose = pose;
 	if (slot == own_slot) {
 		own_progress = pose.progress;
-		trips.add(slot, pose.progress, enet_time_get());
+		trips.add(slot, pose.progress, clock());
+		if (racing(current_race.id)) {
+			record(message);
+		}
 	}
 	if (!rules) {
 		send(server, message);
@@ -406,8 +416,9 @@ bool NetSession::receive_pose(const NetMessage &message)
 		!player->racing) {
 		return false;
 	}
-	motions[message.slot].add(message.pose, enet_time_get());
-	trips.add(message.slot, message.pose.progress, enet_time_get());
+	motions[message.slot].add(message.pose, clock());
+	trips.add(message.slot, message.pose.progress, clock());
+	record(message);
 	if (rules) {
 		events.pose(*player, view(), message.pose, enet_time_get());
 		rules->advance(message.slot, message.pose.progress);
@@ -509,7 +520,7 @@ void NetSession::send_ready()
 {
 	if (rules) {
 		rules->ready(own_slot, ready_race);
-	} else {
+	} else if (!replay) {
 		NetMessage message;
 		message.type = NET_MESSAGE_READY;
 		message.race.id = ready_race;
@@ -607,6 +618,8 @@ std::string NetSession::status() const
 			return "Connecting to " + settings.address + ":" + number_text(settings.port) + "...";
 		case NET_SESSION_REFUSED:
 			return "You are out of the room";
+		case NET_SESSION_REPLAYING:
+			return "Watching a recorded race of \"" + room_name + "\"";
 		default:
 			return "Offline";
 	}
@@ -658,6 +671,7 @@ void NetSession::set_state(NetSessionState state)
 
 void NetSession::clear_room()
 {
+	recorder.close();
 	received_room = NetRoom();
 	current_race = NetRace();
 	server_transfer = NetTransfer();
@@ -809,6 +823,7 @@ bool NetSession::client_room_message(const NetMessage &message)
 			}
 			received_room = room;
 			received_at = enet_time_get();
+			record_room(room);
 			if (entering) {
 				send_choice();
 			}
@@ -839,6 +854,7 @@ bool NetSession::client_room_message(const NetMessage &message)
 			}
 			return true;
 		case NET_MESSAGE_CHAT:
+			record(message);
 			write_log(message.text.empty() ? message.chat : message.text + ": " + message.chat);
 			return true;
 		default:

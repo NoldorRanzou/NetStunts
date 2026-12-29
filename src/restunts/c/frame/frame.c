@@ -1,4 +1,5 @@
 #include "frame_render_private.h"
+#include "../online_state.h"
 #include "../video/video_color.h"
 #ifdef RESTUNTS_SDL3
 #include "../hires/widescreen.h"
@@ -374,6 +375,11 @@ void frame_draw_elapsed_time(void)
 #endif
 				format_frame_as_string(&resID_byte1, elapsed_time1 + elapsed_time2, 0);
 #if defined(RESTUNTS_SDL3) && !defined(RESTUNTS_HEADLESS)
+			}
+#endif
+#ifdef RESTUNTS_ONLINE
+			if (online_state.racing != 0 && online_state.watching != 0) {
+				format_frame_as_string(&resID_byte1, online_state.watched_time, 0);
 			}
 #endif
 			font_set_fontdef2(fontledresptr);

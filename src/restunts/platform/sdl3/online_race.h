@@ -55,6 +55,8 @@ void online_route_recover(legacy_u32 step);
 /* online_rivals.c: the cars of the others and the messages about the own one. */
 void online_rivals_begin(void);
 void online_rivals_step(void);
+/* A recorded race went to another moment, so the cars do not travel there. */
+void online_rivals_jump(void);
 /* Tell the others where a car of this computer is. Life changes when the car
  * appears in another place, and lap counts from one. */
 void online_rivals_send(legacy_u8 slot, const struct CARSTATE *car, legacy_u32 tick, legacy_u8 life,

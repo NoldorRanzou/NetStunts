@@ -28,6 +28,11 @@ enum NET_LOBBY_ACTION net_lobby_frame(void);
  * enter the room that is now open, or to leave. */
 enum NET_LOBBY_ACTION net_lobby_menu_frame(void);
 void net_lobby_close(void);
+/* Open a room that only this computer sees, with the bots of the last time.
+ * Returns zero if it cannot be opened. */
+legacy_u8 net_lobby_play_alone(void);
+/* A problem that the menu shows when it opens again. */
+void net_lobby_tell(const legacy_char *problem);
 
 #ifdef __cplusplus
 }

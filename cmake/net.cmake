@@ -19,7 +19,7 @@ endif()
 
 # The automatic updates look for the packages of this version or a later one in
 # the releases of a repository of GitHub. Without it, there are no updates.
-set(NETSTUNTS_VERSION 0.5)
+set(NETSTUNTS_VERSION 1.0)
 set(NETSTUNTS_REPOSITORY "" CACHE STRING "Owner and name of the repository with the releases")
 set(NETSTUNTS_UPDATE_TEST "" CACHE STRING "Address that replaces GitHub in a test of the updates")
 mark_as_advanced(NETSTUNTS_UPDATE_TEST)
@@ -33,11 +33,12 @@ add_library(restunts_net STATIC ${net_directory}/NetStunts.cpp ${net_directory}/
     ${net_directory}/net_files.cpp ${net_directory}/net_gaps.cpp
     ${net_directory}/net_master.cpp
     ${net_directory}/net_motion.cpp
-    ${net_directory}/net_protocol.cpp ${net_directory}/net_release.cpp
+    ${net_directory}/net_protocol.cpp ${net_directory}/net_recording.cpp
+    ${net_directory}/net_release.cpp
     ${net_directory}/net_rooms.cpp ${net_directory}/net_update.cpp
     ${net_directory}/net_upnp.cpp
     ${net_directory}/net_room.cpp ${net_directory}/net_session.cpp
-    ${net_directory}/net_session_host.cpp
+    ${net_directory}/net_session_host.cpp ${net_directory}/net_session_replay.cpp
     ${net_directory}/net_settings.cpp ${net_directory}/net_transfer.cpp
     ${net_directory}/net_votes.cpp)
 target_link_libraries(restunts_net PUBLIC restunts_enet)
@@ -119,7 +120,8 @@ install(FILES ${imgui_directory}/LICENSE.txt
 
 if(RESTUNTS_BUILD_NET_TESTS)
     add_executable(test-net ${net_directory}/tests/test-net.cpp
-        ${net_directory}/tests/test-net-host.cpp ${net_directory}/tests/test-net-rooms.cpp)
+        ${net_directory}/tests/test-net-host.cpp ${net_directory}/tests/test-net-rooms.cpp
+        ${net_directory}/tests/test-net-recording.cpp)
     target_link_libraries(test-net PRIVATE restunts_net)
     target_compile_options(test-net PRIVATE -fsigned-char -Wall -Wextra)
     set_target_properties(test-net PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON)

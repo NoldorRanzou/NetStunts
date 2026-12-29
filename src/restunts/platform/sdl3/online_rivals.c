@@ -10,6 +10,8 @@
 /* The clock of the drawn positions follows the real one little by little. */
 #define RIVALS_CLOCK_CORRECTION 16
 #define RIVALS_CLOCK_JUMP_STEPS 2
+/* Of a recorded race, in hundredths. */
+#define RIVALS_USUAL_SPEED 100
 /* Time to see how a car ended before it leaves the track. */
 #define RIVALS_ENDED_MS 4000U
 /* A car that returns to the track cannot be hit yet. */
@@ -33,6 +35,8 @@ struct RIVAL {
 };
 
 static struct RIVAL rivals[ONLINE_CARS_CAPACITY];
+/* Where each one started. */
+static struct CARSTATE rivals_grid[ONLINE_CARS_CAPACITY];
 static legacy_u32 rivals_clock;
 static legacy_u32 player_protected_until;
 static legacy_u32 player_blocked_since;
@@ -60,6 +64,7 @@ void online_rivals_begin(void)
 	for (size_t index = 0; index < online_cars.count; index++) {
 		online_cars.cars[index].previous = online_cars.cars[index].pose.state;
 		online_cars.cars[index].hidden = 0;
+		rivals_grid[index] = online_cars.cars[index].pose.state;
 		rivals[index].protected_until = rivals_clock;
 	}
 }
@@ -75,6 +80,14 @@ static void rivals_advance_clock(void)
 {
 	legacy_s32 step = (legacy_s32)(RIVALS_MS_PER_SECOND / (legacy_u16)framespersec);
 	legacy_u32 now = net_stunts_clock();
+	struct NET_STUNTS_REPLAY replay;
+	if (net_stunts_get_replay(&replay)) {
+		if (replay.speed == 0) {
+			rivals_clock = now;
+			return;
+		}
+		step = step * replay.speed / RIVALS_USUAL_SPEED;
+	}
 	rivals_clock += (legacy_u32)step;
 	legacy_s32 difference = (legacy_s32)(now - rivals_clock);
 	if (difference > step * RIVALS_CLOCK_JUMP_STEPS ||
@@ -208,6 +221,18 @@ void online_rivals_step(void)
 		car->hidden = (rival->crash != CRASH_EVENT_NONE &&
 					   !rivals_before(rivals_clock, rival->ended_at + RIVALS_ENDED_MS)) ||
 					  rivals_too_close(&car->pose.state);
+	}
+}
+
+void online_rivals_jump(void)
+{
+	rivals_clock = net_stunts_clock();
+	for (size_t index = 0; index < online_cars.count; index++) {
+		/* Nobody sends a position before moving. */
+		online_cars.cars[index].pose.state = rivals_grid[index];
+		rivals[index].known = 0;
+		rivals[index].crash = CRASH_EVENT_NONE;
+		rivals[index].lap = 0;
 	}
 }
 

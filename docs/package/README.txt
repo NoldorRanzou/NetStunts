@@ -1,5 +1,5 @@
 NetStunts @VERSION@ - Stunts with online races for up to 8 players
-Based on Chocolate Stunts (restunts-bb11). For 64-bit Windows 10 and 11.
+By Noldor Ranzou, based on Chocolate Stunts (restunts-bb11). For 64-bit Windows 10 and 11.
 
 Everybody in a room needs the same version.
 
@@ -26,11 +26,15 @@ Rooms            The public rooms. Choose one and press "Join that room".
 Create a room    Choose the game and the bots, and wait for the others.
 Join by address  Write the address that a friend gave you, for example
                  203.0.113.9:27001
-Options          Updates, and the port of the router.
+Races            Your last races. Each one is a file in stunts\races.
+Options          Names, map, recording, updates, and the port of the router.
 
 In the room: R when you are ready, C to change the car, Y to write.
 In the race: Y writes, R returns to the track in Laps and Cup, T changes the car
-that you watch. Controllers work everywhere.
+that you watch, N hides the names and G the map. Controllers work everywhere.
+
+To play alone, choose the sign "Opponent" and then the bots. They are easy, medium
+or hard: in the room, choose a bot to change it, or a player to kick or ban them.
 
 The host sends the added tracks and cars that somebody lacks. It never sends
 files of the original Stunts.

@@ -24,7 +24,11 @@ const ImGuiChildFlags PANEL_FLAGS =
 
 /* Sizes are for the window height of the design. */
 const legacy_f32 VOTE_HEIGHT = 48.0F;
-const legacy_f32 MODE_HEIGHT = 34.0F;
+/* The votes for the mode need a part of the same panel. */
+const legacy_f32 SHORT_VOTE_HEIGHT = 25.0F;
+const legacy_f32 MODE_HEIGHT = 25.0F;
+const legacy_char *const SHORT_MODE_NAMES[NET_STUNTS_MODE_COUNT] = {"Classic", "Trial",
+																	"Laps", "Cup"};
 const legacy_f32 PLAYERS_WIDTH = 0.66F;
 const legacy_f32 CHAT_LINES = 4.0F;
 const legacy_f32 COLUMN_NAME = 1.9F;
@@ -413,6 +417,7 @@ void draw_votes(NetSession *session, legacy_f32 scale)
 		lit = room.winner;
 	}
 	size_t options = room.proposals.size() + (voting ? 1U : 0U);
+	legacy_f32 height = room.mode_open() ? SHORT_VOTE_HEIGHT : VOTE_HEIGHT;
 	for (size_t index = 0; index < options; ++index) {
 		legacy_u8 vote =
 			index < room.proposals.size() ? static_cast<legacy_u8>(index) : NET_VOTE_RANDOM;
@@ -421,7 +426,7 @@ void draw_votes(NetSession *session, legacy_f32 scale)
 			"##vote";
 		ImGui::BeginDisabled(!voting && lit != vote);
 		ImGui::PushStyleColor(ImGuiCol_Button, lit == vote ? SCREEN_CHOSEN : SCREEN_BUTTON);
-		bool pressed = ImGui::Button(label.c_str(), ImVec2(-1.0F, VOTE_HEIGHT * scale));
+		bool pressed = ImGui::Button(label.c_str(), ImVec2(-1.0F, height * scale));
 		ImGui::PopStyleColor();
 		ImGui::EndDisabled();
 		ImGuiKey key = static_cast<ImGuiKey>(ImGuiKey_1 + static_cast<legacy_int>(index));
@@ -453,8 +458,8 @@ void draw_mode_votes(NetSession *session, legacy_f32 scale)
 		for (size_t index = 0; index < room.players.size(); ++index) {
 			votes += room.players[index].mode_vote == mode ? 1U : 0U;
 		}
-		std::string label = NET_MODE_NAMES[mode];
-		label += votes != 0 ? " (" + screen_number(votes) + ")" : "";
+		std::string label = SHORT_MODE_NAMES[mode];
+		label += votes != 0 ? " +" + screen_number(votes) : "";
 		label += "###mode" + screen_number(mode);
 		bool chosen = self != NULL && self->mode_vote == mode;
 		if (mode % 2U != 0) {
@@ -464,6 +469,7 @@ void draw_mode_votes(NetSession *session, legacy_f32 scale)
 		if (ImGui::Button(label.c_str(), size)) {
 			session->vote_mode(mode);
 		}
+		ImGui::SetItemTooltip("%s", NET_MODE_NAMES[mode]);
 		ImGui::PopStyleColor();
 	}
 	ImGui::EndDisabled();

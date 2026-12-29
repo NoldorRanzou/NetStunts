@@ -17,6 +17,21 @@ const legacy_f32 COLUMN_PING = 1.0F;
 
 const legacy_char CONTROLLER_HELP[] = "A: choose   B: back   LB and RB: change the tab";
 
+const legacy_f32 COLUMN_DATE = 1.7F;
+const legacy_f32 COLUMN_TRACK = 1.3F;
+const legacy_f32 COLUMN_MODE = 1.2F;
+const legacy_f32 COLUMN_LENGTH = 0.7F;
+const size_t DATE_LENGTH = 16U;
+const legacy_u32 MS_PER_SECOND = 1000U;
+const legacy_u32 SECONDS_PER_MINUTE = 60U;
+const legacy_u32 TWO_DIGITS = 10U;
+const legacy_char CREDIT[] = "NetStunts by Noldor Ranzou, based on Chocolate Stunts";
+const legacy_char NO_RACES[] =
+	"Your races in the rooms will appear here. Each one is a file in the folder races.";
+const legacy_char RACE_KEYS[] =
+	"Space: pause. Up and Down: 10 seconds. Home: beginning. F and S: faster and slower. "
+	"Left and Right: another car.";
+
 NetBrowser browser;
 /* The button that closes a list or the keyboard does not leave the screen too. */
 bool popup_open;
@@ -25,6 +40,12 @@ ENetAddress selected;
 /* Never saved: other people can read the file. */
 std::string password;
 bool spectate;
+/* The races kept in files. The program reads them each time that the list opens. */
+std::vector<NetRecordingInfo> recordings;
+bool recordings_read;
+std::string chosen_recording;
+/* The button to delete was pressed once. */
+bool removing;
 /* Why the last attempt to open a room failed. */
 std::string problem;
 
@@ -192,6 +213,111 @@ bool draw_join(legacy_f32 scale)
 	return screen_draw_button("Join", scale) && join_room(settings.address);
 }
 
+std::string length_text(legacy_u32 milliseconds)
+{
+	legacy_u32 seconds = milliseconds / MS_PER_SECOND;
+	legacy_u32 rest = seconds % SECONDS_PER_MINUTE;
+	return screen_number(seconds / SECONDS_PER_MINUTE) + (rest < TWO_DIGITS ? ":0" : ":") +
+		   screen_number(rest);
+}
+
+std::string names_text(const std::vector<std::string> &names)
+{
+	std::string text;
+	for (size_t index = 0; index < names.size(); ++index) {
+		text += (index != 0 ? ", " : "") + names[index];
+	}
+	return text;
+}
+
+/* Returns true if the player wants to see that race now. */
+bool draw_recording(const NetRecordingInfo &info)
+{
+	/* The file starts with its date and hour. */
+	std::string date = info.file.substr(0, DATE_LENGTH);
+	size_t hour = date.rfind('-');
+	if (hour != std::string::npos) {
+		date[hour] = ':';
+	}
+	std::string mode = info.playable() ? NET_MODE_NAMES[info.mode] : "Another version of the game";
+	ImGui::TableNextRow();
+	ImGui::TableNextColumn();
+	bool pressed = ImGui::Selectable(
+		date.c_str(), info.file == chosen_recording,
+		ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick);
+	if (pressed) {
+		chosen_recording = info.file;
+		removing = false;
+	}
+	bool watch = pressed && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+	if (ImGui::IsItemHovered()) {
+		ImGui::SetTooltip("%s: %s", info.room.c_str(), names_text(info.players).c_str());
+	}
+	ImGui::TableNextColumn();
+	ImGui::TextUnformatted(info.track.substr(0, info.track.rfind('.')).c_str());
+	ImGui::TableNextColumn();
+	ImGui::TextUnformatted(mode.c_str());
+	ImGui::TableNextColumn();
+	ImGui::TextUnformatted(info.length != 0 ? length_text(info.length).c_str() : "?");
+	return watch;
+}
+
+bool draw_recordings(legacy_f32 scale)
+{
+	bool watch = false;
+	const NetRecordingInfo *chosen = NULL;
+	if (ImGui::IsWindowAppearing() || !recordings_read) {
+		recordings = net_recording_list();
+		recordings_read = true;
+		removing = false;
+		bool there = false;
+		for (size_t index = 0; index < recordings.size(); ++index) {
+			there = there || recordings[index].file == chosen_recording;
+		}
+		if (!there) {
+			chosen_recording = recordings.empty() ? "" : recordings[0].file;
+		}
+	}
+	ImGui::BeginChild("races", ImVec2(0.0F, LIST_HEIGHT * scale), ImGuiChildFlags_NavFlattened);
+	if (ImGui::BeginTable("races", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
+		ImGui::TableSetupColumn("Date", ImGuiTableColumnFlags_WidthStretch, COLUMN_DATE);
+		ImGui::TableSetupColumn("Track", ImGuiTableColumnFlags_WidthStretch, COLUMN_TRACK);
+		ImGui::TableSetupColumn("Mode", ImGuiTableColumnFlags_WidthStretch, COLUMN_MODE);
+		ImGui::TableSetupColumn("Length", ImGuiTableColumnFlags_WidthStretch, COLUMN_LENGTH);
+		ImGui::TableHeadersRow();
+		for (size_t index = 0; index < recordings.size(); ++index) {
+			ImGui::PushID(static_cast<legacy_int>(index));
+			watch = draw_recording(recordings[index]) || watch;
+			ImGui::PopID();
+			if (recordings[index].file == chosen_recording) {
+				chosen = &recordings[index];
+			}
+		}
+		ImGui::EndTable();
+	}
+	ImGui::EndChild();
+	ImGui::PushTextWrapPos(0.0F);
+	ImGui::TextColored(SCREEN_DIM, "%s", recordings.empty() ? NO_RACES : RACE_KEYS);
+	ImGui::PopTextWrapPos();
+	ImGui::BeginDisabled(chosen == NULL);
+	if (ImGui::Button(removing ? "Delete it? Press again" : "Delete") && chosen != NULL) {
+		if (removing) {
+			net_recording_remove(chosen->file);
+			recordings_read = false;
+		}
+		removing = !removing;
+	}
+	ImGui::EndDisabled();
+	ImGui::BeginDisabled(chosen == NULL || !chosen->playable());
+	watch = screen_draw_button("Watch that race", scale) || watch;
+	ImGui::EndDisabled();
+	if (!watch || chosen == NULL || !chosen->playable()) {
+		return false;
+	}
+	recordings_read = false;
+	return net_client_replay(chosen_recording, &problem);
+}
+
 bool draw_options(legacy_f32)
 {
 	ImGui::Checkbox("Show the names of the others in the race (key N)", &screen_settings().names);
@@ -214,9 +340,11 @@ struct MenuTab {
 const MenuTab TABS[] = {{"Rooms", draw_rooms},
 						{"Create a room", draw_create},
 						{"Join by address", draw_join},
+						{"Races", draw_recordings},
 						{"Options", draw_options}};
 const size_t TAB_COUNT = sizeof(TABS) / sizeof(TABS[0]);
 size_t open_tab;
+bool reopening;
 
 /* The shoulders of a controller change the tab. Returns the one to open, or the
  * count of tabs if the player did not press them. */
@@ -241,7 +369,9 @@ bool draw_tabs(legacy_f32 scale)
 	if (!ImGui::BeginTabBar("tabs")) {
 		return entered;
 	}
-	size_t wanted = tab_of_shoulders();
+	/* After a race, the menu opens in the same tab. */
+	size_t wanted = reopening ? open_tab : tab_of_shoulders();
+	reopening = false;
 	for (size_t index = 0; index < TAB_COUNT; ++index) {
 		ImGuiTabItemFlags flags = index == wanted ? ImGuiTabItemFlags_SetSelected : 0;
 		if (ImGui::BeginTabItem(TABS[index].name, NULL, flags)) {
@@ -284,6 +414,10 @@ NET_LOBBY_ACTION draw_menu(legacy_f32 scale)
 	if (screen_uses_controller()) {
 		ImGui::TextColored(SCREEN_DIM, "%s", CONTROLLER_HELP);
 	}
+	/* The longest tabs leave no place for it. */
+	if (ImGui::GetCursorPosY() + ImGui::GetFrameHeight() < space.y) {
+		ImGui::TextColored(SCREEN_DIM, "%s", CREDIT);
+	}
 	popup_open = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
 	ImGui::EndChild();
 	if (action != NET_LOBBY_STAY) {
@@ -306,7 +440,18 @@ enum NET_LOBBY_ACTION net_lobby_menu_frame(void)
 	return action;
 }
 
+legacy_u8 net_lobby_play_alone(void)
+{
+	return create_room(true);
+}
+
+void net_lobby_tell(const legacy_char *text)
+{
+	problem = text;
+}
+
 void menu_close()
 {
+	reopening = true;
 	browser.close();
 }

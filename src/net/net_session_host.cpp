@@ -159,7 +159,8 @@ void NetSession::host_greet(ENetPeer *peer, const NetMessage &hello)
 	record.slot = slot;
 	record.name = name;
 	record.needs_race = true;
-	write_detail((name == hello.text ? name : hello.text + ", now " + name + ",") + " connected from " + record.address + ".");
+	std::string known = name == hello.text ? name : hello.text + ", now " + name + ",";
+	write_detail(known + " connected from " + record.address + ".");
 	NetMessage welcome;
 	welcome.type = NET_MESSAGE_WELCOME;
 	welcome.slot = slot;
@@ -239,6 +240,7 @@ void NetSession::host_update()
 		message.type = NET_MESSAGE_ROOM;
 		message.room = rules->room();
 		send_to_players(message);
+		record_room(message.room);
 	}
 	send_race_to_new_players();
 	for (size_t index = 0; index < peers.size(); ++index) {
@@ -361,6 +363,7 @@ void NetSession::host_spread_chat(legacy_u32 number, legacy_u8 slot, const std::
 	message.text = name;
 	message.chat = text;
 	send_to_players(message);
+	record(message);
 	write_log(name + ": " + text);
 	if (text[0] == REQUEST_MARK) {
 		NetRequest request;
@@ -379,6 +382,7 @@ void NetSession::announce(const std::string &text)
 	message.chat = net_clean_text(text, NET_MAX_CHAT_LENGTH);
 	if (rules && !message.chat.empty()) {
 		send_to_players(message);
+		record(message);
 		write_log(message.chat);
 	}
 }

@@ -192,6 +192,7 @@ bool net_client_open(const NetOptions &options, const NET_STUNTS_GAME &game, std
 		client->first_track = options.track;
 	}
 	NetSettings settings = net_settings_load();
+	client->session.set_recording(settings.record);
 	client->commands.in_list = settings.listed;
 	client->commands.open_port = settings.open_port;
 	if (options.mode == NET_MODE_HOST && !options.local) {
@@ -203,6 +204,23 @@ bool net_client_open(const NetOptions &options, const NET_STUNTS_GAME &game, std
 		client->commands.votes_allowed = true;
 	}
 	take_messages();
+	return true;
+}
+
+bool net_client_replay(const std::string &file, std::string *error)
+{
+	net_stunts_stop();
+	NetRecording recording;
+	if (!net_recording_load(file, &recording)) {
+		*error = "That file is damaged.";
+		return false;
+	}
+	if (enet_initialize() != 0) {
+		*error = "Cannot start the network.";
+		return false;
+	}
+	client = new NetClient(DOWNLOAD_DIRECTORY);
+	client->session.open_replay(recording);
 	return true;
 }
 
@@ -262,6 +280,11 @@ void net_stunts_update(void)
 
 void net_stunts_tracks_ready(void)
 {
+	NET_STUNTS_REPLAY replay;
+	if (net_stunts_get_replay(&replay)) {
+		client->session.start_replay();
+		return;
+	}
 	if (client == NULL || client->session.host_rules() == NULL) {
 		return;
 	}
@@ -503,7 +526,7 @@ legacy_u8 net_stunts_own_slot(void)
 
 legacy_u32 net_stunts_clock(void)
 {
-	return enet_time_get();
+	return client != NULL ? client->session.clock() : enet_time_get();
 }
 
 legacy_int net_stunts_rival_pose(legacy_u8 slot, legacy_u32 clock, struct NET_STUNTS_POSE *pose)
@@ -534,7 +557,8 @@ legacy_u32 net_stunts_get_standings(struct NET_STUNTS_STANDING standings[NET_STU
 
 legacy_int net_stunts_gap(legacy_u8 ahead, legacy_u8 behind, legacy_u32 *gap)
 {
-	return client != NULL && client->session.gaps().behind(ahead, behind, enet_time_get(), gap);
+	return client != NULL &&
+		   client->session.gaps().behind(ahead, behind, client->session.clock(), gap);
 }
 
 legacy_int net_stunts_next_notice(legacy_char notice[NET_STUNTS_NOTICE_SIZE])
@@ -630,5 +654,31 @@ void net_stunts_leave_race(void)
 {
 	if (client != NULL) {
 		client->session.leave_race();
+	}
+}
+
+legacy_int net_stunts_get_replay(struct NET_STUNTS_REPLAY *replay)
+{
+	return client != NULL && client->session.replay_state(replay);
+}
+
+void net_stunts_seek_replay(legacy_s32 change)
+{
+	if (client != NULL) {
+		client->session.seek_replay(change);
+	}
+}
+
+void net_stunts_change_replay_speed(legacy_s8 direction)
+{
+	if (client != NULL) {
+		client->session.change_replay_speed(direction);
+	}
+}
+
+void net_stunts_pause_replay(void)
+{
+	if (client != NULL) {
+		client->session.pause_replay();
 	}
 }

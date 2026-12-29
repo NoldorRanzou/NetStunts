@@ -73,5 +73,7 @@ inline NetOptions options_for(NetMode mode, const std::string &name)
 void test_host_side();
 /* test-net-rooms.cpp */
 void test_rooms();
+/* test-net-recording.cpp */
+void test_recordings();
 
 #endif

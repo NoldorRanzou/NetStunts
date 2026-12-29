@@ -25,6 +25,11 @@
 #define RACE_CAMERA_HEIGHT 270
 #define RACE_POSITION_SHIFT 6U
 
+#define RACE_MS_PER_SECOND 1000
+/* The keys of a recorded race move this far, and to its beginning. */
+#define RACE_SEEK_MS 10000
+#define RACE_SEEK_START_MS (-LEGACY_S32_MAX)
+
 enum RACE_CHANGE { RACE_CHANGE_NONE, RACE_CHANGE_RETRY, RACE_CHANGE_RETURN, RACE_CHANGE_WATCH };
 
 static struct NET_STUNTS_RACE online_race;
@@ -40,6 +45,8 @@ static legacy_s8 own_camera;
 static legacy_s8 own_dashboard;
 static enum RACE_CHANGE next_change;
 static legacy_u32 finish_time;
+/* A recorded race went to another moment. */
+static legacy_u8 jumped;
 
 static legacy_u32 race_steps(legacy_u32 seconds)
 {
@@ -240,6 +247,13 @@ static void race_step_ended(void)
 
 static void race_step_watching(void)
 {
+	legacy_s32 clock;
+	if (net_stunts_race_clock(&clock)) {
+		legacy_s32 steps = clock / RACE_MS_PER_SECOND * framespersec +
+						   clock % RACE_MS_PER_SECOND * framespersec / RACE_MS_PER_SECOND;
+		online_state.watched_time =
+			(legacy_s16)SDL_clamp(steps, 0, (legacy_s32)LEGACY_S16_MAX);
+	}
 	race_copy_watched_car();
 	if (online_director_active()) {
 		legacy_u8 best = online_director_step();
@@ -282,7 +296,14 @@ static void online_race_step(void)
 												 state.game_player_confirmed_route, laps_done));
 	}
 	online_bots_step(step_count);
+	if (jumped) {
+		online_rivals_jump();
+	}
 	online_rivals_step();
+	if (jumped) {
+		jumped = 0;
+		race_watch(online_state.watched);
+	}
 	if (online_state.watching) {
 		race_step_watching();
 	}
@@ -318,10 +339,62 @@ legacy_u8 online_race_follow(legacy_u8 slot)
 	return 0;
 }
 
+static legacy_s16 race_handle_replay_key(legacy_s16 key)
+{
+	switch (key) {
+		case KEY_SPACE:
+			net_stunts_pause_replay();
+			return 1;
+		case KEY_UP:
+			net_stunts_seek_replay(RACE_SEEK_MS);
+			jumped = 1;
+			return 1;
+		case KEY_DOWN:
+			net_stunts_seek_replay(-RACE_SEEK_MS);
+			jumped = 1;
+			return 1;
+		case KEY_HOME:
+			net_stunts_seek_replay(RACE_SEEK_START_MS);
+			jumped = 1;
+			return 1;
+		case 'f':
+		case 'F':
+			net_stunts_change_replay_speed(1);
+			return 1;
+		case 's':
+		case 'S':
+			net_stunts_change_replay_speed(-1);
+			return 1;
+		case KEY_RIGHT:
+			return online_state.handle_key('t');
+		case KEY_LEFT:
+			return online_state.handle_key('T');
+		case 'y':
+		case 'Y':
+			/* Nobody is there to read it. */
+			return 1;
+		default:
+			return 0;
+	}
+}
+
 legacy_u8 online_race_event(const SDL_Event *event)
 {
+	struct NET_STUNTS_REPLAY replay;
 	if (event->type != SDL_EVENT_GAMEPAD_BUTTON_DOWN || !online_state.watching) {
 		return 0;
+	}
+	if (net_stunts_get_replay(&replay)) {
+		switch (event->gbutton.button) {
+			case SDL_GAMEPAD_BUTTON_SOUTH:
+				return race_handle_replay_key(KEY_SPACE) != 0;
+			case SDL_GAMEPAD_BUTTON_DPAD_UP:
+				return race_handle_replay_key(KEY_UP) != 0;
+			case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+				return race_handle_replay_key(KEY_DOWN) != 0;
+			default:
+				break;
+		}
 	}
 	switch (event->gbutton.button) {
 		case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
@@ -346,6 +419,10 @@ static void race_change_view(legacy_u8 *shown, const legacy_char *on, const lega
 
 static legacy_s16 online_race_handle_key(legacy_s16 key)
 {
+	struct NET_STUNTS_REPLAY replay;
+	if (net_stunts_get_replay(&replay) && race_handle_replay_key(key) != 0) {
+		return 1;
+	}
 	switch (key) {
 		case KEY_ESCAPE:
 			/* The bots of a server live in this screen. */
@@ -402,6 +479,8 @@ void online_race_begin(const struct NET_STUNTS_RACE *race)
 	life = 0;
 	laps_done = 0;
 	finish_time = 0;
+	jumped = 0;
+	online_state.watched_time = 0;
 	next_change = RACE_CHANGE_NONE;
 	own_camera = cameramode;
 	own_dashboard = dashb_toggle;

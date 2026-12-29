@@ -33,6 +33,7 @@
 #include "math/math.h"
 #include "memmgr.h"
 #ifdef RESTUNTS_ONLINE
+#include "menu/menu_online_sign.h"
 #include "online_state.h"
 #endif
 #include "menu/menu_internal.h"
@@ -235,6 +236,20 @@ static legacy_s16 main_menu_select_race(legacy_s16 result, legacy_s8 *start_in_r
 		return 0;
 	} else if (result == 2) {
 		check_input();
+#ifdef RESTUNTS_ONLINE
+		if (online_state.run_bots != NULL) {
+			enum MENU_OPPONENT_CHOICE choice = menu_online_ask_opponent();
+			if (choice == MENU_OPPONENT_BOTS) {
+				main_menu_backup_track();
+				online_state.run_bots();
+				main_menu_restore_track();
+			}
+			if (choice != MENU_OPPONENT_CLASSIC) {
+				return 0;
+			}
+			check_input();
+		}
+#endif
 		show_waiting();
 		run_opponent_menu();
 		return 0;

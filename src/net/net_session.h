@@ -7,6 +7,8 @@
 #include "net_motion.h"
 #include "net_options.h"
 #include "net_protocol.h"
+#include "net_recording.h"
+#include "net_replay.h"
 #include "net_room.h"
 #include "net_transfer.h"
 #include <enet/enet.h>
@@ -26,6 +28,8 @@ enum NetSessionState {
 	NET_SESSION_JOINED,
 	NET_SESSION_WAITING_RETRY,
 	NET_SESSION_REFUSED,
+	/* Showing a race that was kept in a file. There is no network. */
+	NET_SESSION_REPLAYING,
 };
 
 /* Somebody in the room, for the commands of the host. */
@@ -148,6 +152,28 @@ class NetSession
 	{
 		return files;
 	}
+
+	/* Keep the next races in files. */
+	void set_recording(bool wanted)
+	{
+		keeps_races = wanted;
+	}
+	/* The time of the positions, in milliseconds. That of ENet, except in a
+	 * recorded race, which can stop and go back. */
+	legacy_u32 clock() const;
+	/* Take the place of a room with a recorded race. */
+	void open_replay(const NetRecording &recording);
+	/* The tracks of this computer are there. The race does not show if one is
+	 * missing. */
+	void start_replay();
+	/* Go forward or back that many milliseconds. */
+	void seek_replay(legacy_s32 change);
+	/* Positive for a faster one. */
+	void change_replay_speed(legacy_s8 direction);
+	/* Stop, or go on. */
+	void pause_replay();
+	/* Returns false if this is not a recorded race. */
+	bool replay_state(NET_STUNTS_REPLAY *result) const;
 
 	/* A short line for the window title. */
 	std::string status() const;
@@ -280,6 +306,16 @@ class NetSession
 	enet_uint32 pings_at;
 	std::vector<NetRequest> requests;
 	std::vector<NetLogLine> log;
+	bool keeps_races;
+	NetRecorder recorder;
+	legacy_u32 recording_since;
+	std::unique_ptr<NetRecording> replay;
+	/* The next message to show, and the present moment of the recorded race. */
+	size_t replay_next;
+	legacy_u32 replay_time;
+	enet_uint32 replay_updated_at;
+	size_t replay_speed;
+	bool replay_paused;
 
 	NetSession(const NetSession &);
 	NetSession &operator=(const NetSession &);
@@ -299,6 +335,13 @@ class NetSession
 	void update_loading();
 	void send_ready();
 	void send_choice();
+	std::vector<NetRecordedFile> race_files();
+	void begin_recording(const NetRoom &room);
+	void record_room(const NetRoom &room);
+	void record(const NetMessage &message);
+	void show_message(const NetRecordedMessage &recorded);
+	void show_until(legacy_u32 time);
+	void update_replay();
 	/* The host can start the votes again. */
 	void follow_choices(const NetRoom &room);
 	void move_files(ENetPeer *peer, NetTransfer *transfer);

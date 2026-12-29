@@ -511,6 +511,46 @@ static void online_run_room(void)
 	SDL_SetWindowTitle(sdl3_video_window(), ONLINE_WINDOW_TITLE);
 }
 
+/* A race that was kept in a file. */
+static void online_run_replay(void)
+{
+	struct NET_STUNTS_RACE race;
+	sdl3_platform_set_network_update(online_update);
+	online_offer_tracks();
+	net_stunts_tracks_ready();
+	if (net_stunts_get_race(&race)) {
+		online_director_set(1);
+		online_run_race(&race);
+	} else {
+		net_lobby_tell("The track of that race is not on this computer.");
+	}
+	net_stunts_stop();
+	sdl3_platform_set_network_update(NULL);
+	SDL_SetWindowTitle(sdl3_video_window(), ONLINE_WINDOW_TITLE);
+}
+
+static void online_run(void)
+{
+	struct NET_STUNTS_REPLAY replay;
+	if (net_stunts_get_replay(&replay)) {
+		online_run_replay();
+	} else {
+		online_run_room();
+	}
+}
+
+/* The room closes, and the main menu opens again. */
+static void online_run_bots(void)
+{
+	legacy_s8 own_track[sizeof(gameconfig.game_trackname)];
+	memcpy(own_track, gameconfig.game_trackname, sizeof(own_track));
+	if (net_lobby_play_alone()) {
+		online_run_room();
+	}
+	memcpy(gameconfig.game_trackname, own_track, sizeof(own_track));
+	check_input();
+}
+
 /* Leaving a room returns to the screen that opens rooms. */
 static void online_run_menu(void)
 {
@@ -518,7 +558,7 @@ static void online_run_menu(void)
 	legacy_s8 own_track[sizeof(gameconfig.game_trackname)];
 	memcpy(own_track, gameconfig.game_trackname, sizeof(own_track));
 	while (net_stunts_online() || online_run_screen(net_lobby_menu_frame) == NET_LOBBY_ENTER) {
-		online_run_room();
+		online_run();
 	}
 	if (online_state.starts_in_room) {
 		/* The main menu has not been open yet, and starts with its own track. */
@@ -535,6 +575,7 @@ static void online_run_menu(void)
 void sdl3_online_install(void)
 {
 	online_state.run_menu = online_run_menu;
+	online_state.run_bots = online_run_bots;
 	online_state.idle = online_idle;
 	online_state.starts_in_room = net_stunts_online() != 0;
 	online_server_prepare();

@@ -4,6 +4,7 @@
 #include "../restunts/c/legacy.h"
 #include "net_game.h"
 #include "net_pose.h"
+#include "net_replay.h"
 
 /* The only door between the C game and the C++ online module. Call all of it
  * from the main thread. */
@@ -133,12 +134,14 @@ void net_stunts_report(const legacy_char *text);
 /* Offer a track of this computer. The room proposes the host's tracks. */
 void net_stunts_add_track(const legacy_char *name, const legacy_char *path, const legacy_u8 *bytes,
 						  legacy_u32 size);
-/* All the tracks are there. A dedicated server now reads its options. */
+/* All the tracks are there. A dedicated server now reads its options, and a
+ * recorded race can start. */
 void net_stunts_tracks_ready(void);
 /* The full name of a car, for the list of players. */
 void net_stunts_add_car_name(const legacy_char *id, const legacy_char *name);
 /* The color of its next paint, for the same list. */
-void net_stunts_add_car_color(const legacy_char *id, legacy_u8 red, legacy_u8 green, legacy_u8 blue);
+void net_stunts_add_car_color(const legacy_char *id, legacy_u8 red, legacy_u8 green,
+							  legacy_u8 blue);
 /* The rules that the races of this player's room will use. */
 void net_stunts_set_race_settings(legacy_u16 rules, legacy_u8 frame_rate);
 /* Add the files of a car that does not come with the game, then choose it. */
@@ -188,6 +191,14 @@ legacy_int net_stunts_rival_file(legacy_u8 slot, legacy_u32 index,
 void net_stunts_finish_race(legacy_u8 slot, legacy_int finished, legacy_u32 time);
 /* The player closed the screen of the race. */
 void net_stunts_leave_race(void);
+
+/* Fill in how a recorded race goes. Returns zero if this is not one. */
+legacy_int net_stunts_get_replay(struct NET_STUNTS_REPLAY *replay);
+/* Move that many milliseconds, change to a faster or slower speed, and stop or
+ * go on. */
+void net_stunts_seek_replay(legacy_s32 change);
+void net_stunts_change_replay_speed(legacy_s8 direction);
+void net_stunts_pause_replay(void);
 
 #ifdef __cplusplus
 }

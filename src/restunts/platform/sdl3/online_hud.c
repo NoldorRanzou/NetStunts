@@ -11,6 +11,8 @@
 #define HUD_MS_PER_SECOND 1000
 #define HUD_SECONDS_PER_MINUTE 60U
 #define HUD_HUNDREDTHS 100U
+/* Of a recorded race. */
+#define HUD_USUAL_SPEED 100U
 #define HUD_TIME_SIZE 16U
 /* Letters that fit in a line, for a font that does not have a fixed width. */
 #define HUD_LINE_LENGTH 38U
@@ -31,11 +33,17 @@ static legacy_u32 hud_gaps_at;
 static legacy_char hud_gaps[NET_STUNTS_MAX_CARS][HUD_TIME_SIZE];
 static legacy_u32 notice_times[ONLINE_HUD_NOTICES];
 
+/* The texts go on while a recorded race is paused. */
+static legacy_u32 hud_clock(void)
+{
+	return (legacy_u32)SDL_GetTicks();
+}
+
 void online_hud_begin(const struct NET_STUNTS_RACE *race)
 {
 	hud_race = *race;
-	hud_updated_at = net_stunts_clock() - HUD_UPDATE_MS;
-	hud_gaps_at = net_stunts_clock() - HUD_GAP_MS;
+	hud_updated_at = hud_clock() - HUD_UPDATE_MS;
+	hud_gaps_at = hud_clock() - HUD_GAP_MS;
 	SDL_zeroa(hud_gaps);
 	SDL_zero(online_hud);
 	/* What happened before belongs to another race. */
@@ -78,7 +86,7 @@ static void hud_add_notice(const legacy_char *text)
 		index--;
 	}
 	hud_print(online_hud.notices[index], "%s", text);
-	notice_times[index] = net_stunts_clock();
+	notice_times[index] = hud_clock();
 }
 
 /* A long text continues in another line, after a space if there is one. */
@@ -105,7 +113,7 @@ static void hud_update_notices(void)
 		online_hud_notice(text);
 	}
 	while (online_hud.notices[0][0] != 0 &&
-		   net_stunts_clock() - notice_times[0] >= HUD_NOTICE_MS) {
+		   hud_clock() - notice_times[0] >= HUD_NOTICE_MS) {
 		hud_remove_notice();
 	}
 }
@@ -139,7 +147,7 @@ static legacy_u8 hud_lap_of(legacy_u8 slot)
  * the others for somebody who watches. */
 static void hud_update_gaps(const struct NET_STUNTS_STANDING *standings, legacy_u32 count)
 {
-	legacy_u32 now = net_stunts_clock();
+	legacy_u32 now = hud_clock();
 	if (now - hud_gaps_at < HUD_GAP_MS) {
 		return;
 	}
@@ -271,7 +279,10 @@ static void hud_update_title(const struct ONLINE_HUD_PLAYER *player)
 	} else if (clock < HUD_GO_MS) {
 		hud_print(online_hud.title, "GO!");
 	} else if (online_state.watching) {
-		return;
+		struct NET_STUNTS_REPLAY replay;
+		if (net_stunts_get_replay(&replay) && replay.speed == 0) {
+			hud_print(online_hud.title, "Paused");
+		}
 	} else if (player->event == CRASH_EVENT_FINISH) {
 		hud_format_time(time, player->time);
 		hud_print(online_hud.title, "Finished in %s", time);
@@ -282,9 +293,32 @@ static void hud_update_title(const struct ONLINE_HUD_PLAYER *player)
 	}
 }
 
+/* Which car, and which moment of a recorded race. */
+static void hud_update_watched(legacy_u32 driving)
+{
+	struct NET_STUNTS_REPLAY replay;
+	const legacy_char *name = (const legacy_char *)online_cars.cars[online_state.watched].name;
+	if (!net_stunts_get_replay(&replay)) {
+		hud_print(online_hud.subtitle, "Watching %s%s", name,
+				  driving > 1U && !net_stunts_dedicated() ? " (T: next)" : "");
+		return;
+	}
+	legacy_u32 now = replay.position / HUD_MS_PER_SECOND;
+	legacy_u32 length = replay.length / HUD_MS_PER_SECOND;
+	legacy_char speed[HUD_TIME_SIZE] = "";
+	if (replay.speed != 0 && replay.speed != HUD_USUAL_SPEED) {
+		SDL_snprintf(speed, sizeof(speed), "  x%g", (legacy_f64)replay.speed / HUD_USUAL_SPEED);
+	}
+	hud_print(online_hud.subtitle, "%s  %lu:%02lu / %lu:%02lu%s", name,
+			  (unsigned long)(now / HUD_SECONDS_PER_MINUTE),
+			  (unsigned long)(now % HUD_SECONDS_PER_MINUTE),
+			  (unsigned long)(length / HUD_SECONDS_PER_MINUTE),
+			  (unsigned long)(length % HUD_SECONDS_PER_MINUTE), speed);
+}
+
 void online_hud_update(const struct ONLINE_HUD_PLAYER *player)
 {
-	legacy_u32 now = net_stunts_clock();
+	legacy_u32 now = hud_clock();
 	if (now - hud_updated_at < HUD_UPDATE_MS) {
 		return;
 	}
@@ -311,8 +345,6 @@ void online_hud_update(const struct ONLINE_HUD_PLAYER *player)
 	}
 	online_hud.subtitle[0] = 0;
 	if (online_state.watching && online_state.watched < online_cars.count) {
-		hud_print(online_hud.subtitle, "Watching %s%s",
-				  (const legacy_char *)online_cars.cars[online_state.watched].name,
-				  driving > 1U && !net_stunts_dedicated() ? " (T: next)" : "");
+		hud_update_watched(driving);
 	}
 }

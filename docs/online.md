@@ -1,6 +1,6 @@
 # Online mode
 
-The online mode is under construction. In this version, up to 8 copies of the
+Up to 8 copies of the
 game on Windows, Linux or macOS share a room, vote for a track and race on it.
 Everybody sees the cars of the others move, with their own model, color and
 name. Bots can fill the free places. A dedicated server can keep a room open,
@@ -35,8 +35,54 @@ others, see [the SDL3 port](sdl3.md). The online screens add these buttons:
 | Start | In a room, ready. In the keyboard, done |
 | X | In the keyboard, erase |
 
-**Play alone against bots** opens a room with 7 bots. In any room, the host
-chooses the game and how many bots there are.
+**Play alone against bots** opens a room with 7 bots. The **Opponent** sign of the
+main menu goes there too, after asking whether to race against one opponent, as in
+the original game, or against bots. In any room, the host chooses the game and how
+many bots there are.
+
+## The host and the players
+
+- Two players cannot have the same name: the second one is `PLAYER2`, and so on.
+- The host chooses a player of the list to kick them for 5 minutes or to ban their
+  address, and a bot to change its level. Nobody can kick or ban the host.
+- The list shows the color of each car, and the ping of each player.
+- The host can limit the cars: only race cars, sports cars, rally cars, or the same
+  one for everybody.
+- The players can also vote for the mode of the next race, if the host allows it.
+- After a race, **R** asks for a rematch. If more than half of the people want it,
+  the same track starts again without a vote.
+
+## Bots
+
+| Level | How it drives |
+| --- | --- |
+| Easy | Slow, brakes too much and makes mistakes in the corners |
+| Medium | Moderate speed, avoids the others and takes most corners well |
+| Hard | Fast and precise, and always tries to pass |
+
+## On the screen
+
+The names over the other cars go away with **N**, and the map of the corner with
+**G**. The list of the race shows how many seconds separate the cars. The same
+options are in the online screen, for all the races.
+
+## Watching a race again
+
+The game keeps each race of a room in a file of the directory `races`, inside the
+game data. The tab **Races** of the online screen lists them, to watch or delete
+them. A file has the track and the added cars that it needs, so it also works in
+the computer of somebody else, in the same version of the online mode. **Keep my
+races** in the options turns this off. A dedicated server keeps none.
+
+| Key | Controller | Action |
+| --- | --- | --- |
+| Space | A | Pause |
+| Up, Down | D-pad | 10 seconds forward or back |
+| Home | | To the beginning |
+| F, S | | Faster or slower, from 1/4 to 8 times |
+| Left, Right | LB, RB | Another car |
+| V | | Automatic camera |
+| Escape | | Leave |
 
 ## Games
 
@@ -114,7 +160,7 @@ leaders, crashes and results. It also reads commands. `HELP` explains them all.
 | `STATUS`, `PLAYERS`, `TRACKS` | What there is |
 | `SAY` | Write to everybody |
 | `KICK`, `BAN`, `UNBAN`, `BANLIST` | Take people out, or let them return |
-| `MODE`, `LAPS`, `TIMELIMIT`, `COLLISIONS`, `BOTS` | The game |
+| `MODE`, `LAPS`, `TIMELIMIT`, `COLLISIONS`, `BOTS`, `BOTLEVEL`, `CARS`, `MODEVOTE` | The game |
 | `TRACK`, `TRACKVOTE`, `START`, `ENDRACE` | The next race and the current one |
 | `VOTES` | The players can vote for some of these, with `!help` in the chat |
 | `MAXPING`, `MAXSPEC`, `PASSWORD`, `ROOM`, `LIST`, `UPNP` | The room |
@@ -182,7 +228,7 @@ arrival in the room. There is no truck, and the track file does not change.
 
 Then the room votes again. Keys 1 to 4 vote and C opens the car menu. Somebody
 who enters during a race watches it and drives the next one. Races of a room have no
-replay controls, rewind or ghost, and use the driving rules and frame rate of the
+rewind or ghost, and use the driving rules and frame rate of the
 host. The host proposes its own tracks, except those that cannot be driven and
 `DEFAULT.TRK`, and avoids the last three.
 
@@ -215,6 +261,8 @@ cannot be loaded.
 | `net_transfer.*` | Files in blocks between two computers |
 | `net_session.*` | Connections of host and clients, over ENet |
 | `net_session_host.cpp` | What only the host does with them |
+| `net_recording.*`, `net_session_replay.cpp` | Races in files, and showing them again |
+| `net_cars.*` | Which cars a room allows |
 | `net_events.*` | What happens in the room, as text |
 | `net_commands.*`, `net_votes.*` | Commands of the host, and votes of the players |
 | `net_console.*` | Console of the dedicated server, and its log |

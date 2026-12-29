@@ -36,6 +36,8 @@ struct ONLINE_STATE {
 	legacy_u8 watching;
 	/* The index in online_cars of the car being looked at. */
 	legacy_u8 watched;
+	/* The clock of the race for somebody who watches, in steps. */
+	legacy_s16 watched_time;
 	/* What the player wants to see: the names over the cars, and the map. */
 	legacy_u8 show_names;
 	legacy_u8 show_map;
@@ -44,6 +46,8 @@ struct ONLINE_STATE {
 	/* Shows the online screens until the player goes back to the main menu.
 	 * NULL if this program has no online mode. */
 	void (*run_menu)(void);
+	/* The same for a race alone against bots. */
+	void (*run_bots)(void);
 	/* The main menu calls this while it waits for the player. */
 	void (*idle)(void);
 	/* The race calls these only while racing is set. This one before each frame,

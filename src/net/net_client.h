@@ -53,5 +53,7 @@ void net_client_say(const std::string &text);
 NetClient *net_client();
 /* Create or join a room. The game is that of an own room. On failure, error explains why. */
 bool net_client_open(const NetOptions &options, const NET_STUNTS_GAME &game, std::string *error);
+/* Show a recorded race. */
+bool net_client_replay(const std::string &file, std::string *error);
 
 #endif

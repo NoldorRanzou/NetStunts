@@ -20,6 +20,12 @@ module.exports = function () {
     const trackName = value => String(value || '').replace(/^.*[\\/]/, '').replace(/\.(trk|cstrk)$/i, '');
     const onlyDedicated = {dependsOn: {params: 'dedicated', show: c => !!c?.ParamEl?.dedicated}};
 
+    const CARS = [
+        ['Acura NSX', 'ANSX'], ['Audi Quattro', 'AUDI'], ['Lamborghini Countach', 'COUN'], ['Ferrari GTO', 'FGTO'],
+        ['Jaguar XJR9', 'JAGU'], ['Lancia Delta', 'LANC'], ['Lamborghini LM-002', 'LM02'], ['Porsche 962', 'P962'],
+        ['Porsche Carrera 4', 'PC04'], ['Porsche March Indy', 'PMIN'], ['Corvette ZR1', 'VETT'],
+    ];
+
     const modeRules = {
         CLASSIC: {},
         TIMETRIAL: {minutes: number(20, 'TIMELIMIT', 'Minutes', 1, 9, 'Duration of each race')},
@@ -68,8 +74,15 @@ module.exports = function () {
 
                 ...modeRules[mode],
                 bots: number(21, 'BOTS', 'Bots', 0, 7, 'Computer cars, which leave their place to the players who enter'),
+                botlevel: rule(21.5, 'Bot Level', 'How well the bots drive. The room can change it for each one', {type: 'choice',
+                    value: c => ['-command', `BOTLEVEL ${c.value}`],
+                    choices: [{label: 'Easy', value: 'EASY'}, {label: 'Medium', value: 'MEDIUM'}, {label: 'Hard', value: 'HARD'}]}),
                 ...(mode === 'TIMETRIAL' ? {} : {
                     collisions: choice(22, 'COLLISIONS', 'Collisions', 'The cars push each other', 'On', 'Off')}),
+                cars: rule(22.5, 'Cars', 'Which cars the players can choose', {type: 'choice',
+                    value: c => ['-command', `CARS ${c.value}`],
+                    choices: [{label: 'Any', value: 'ANY'}, {label: 'Racing cars', value: 'RACE'}, {label: 'Sports cars', value: 'SPORT'},
+                        {label: 'Rally cars', value: 'RALLY'}, ...CARS.map(([label, value]) => ({label: `Only ${label}`, value}))]}),
                 trackvote: choice(23, 'TRACKVOTE', 'Tracks', 'Who chooses the track of each race. A dedicated server goes on with the next one of its list',
                     'The players vote', 'The host chooses'),
                 track: rule(24, 'First Track', 'The first race is on this track, without a vote. It must be in the folder of the game', {type: 'file',
@@ -79,6 +92,7 @@ module.exports = function () {
                 password: {order: 25, modeSupport: multi, type: 'text', for: 'shared', optional: true, label: 'Password',
                     description: 'Only for who comes from the list of rooms or by address: the players of this NukemNet room enter without writing it',
                     value: c => c.value ? ['-password', String(c.value)] : []},
+                modevote: choice(25.5, 'MODEVOTE', 'Vote for the Mode', 'The players also vote for the mode of each race', 'On', 'Off'),
                 public: choice(26, 'LIST', 'Public Room', 'The room also appears in the list of rooms of NetStunts', 'On', 'Off'),
                 upnp: choice(27, 'UPNP', 'Open Port (UPnP)', 'Asks the router of the host to open the port of the room', 'On', 'Off'),
                 votes: choice(28, 'VOTES', 'Votes', 'The players may vote with commands in the chat, to kick somebody or change the game. !help shows them', 'On', 'Off'),

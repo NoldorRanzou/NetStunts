@@ -1,5 +1,5 @@
 NetStunts @VERSION@ - dedicated server
-Based on Chocolate Stunts (restunts-bb11). For 64-bit Windows 10 and 11.
+By Noldor Ranzou, based on Chocolate Stunts (restunts-bb11). For 64-bit Windows 10 and 11.
 
 1. Extract the whole zip into a folder of your own.
 2. Copy all the files of your original Stunts, version 1.1, to the folder "stunts".

@@ -910,6 +910,7 @@ int main()
 	test_race();
 	test_host_side();
 	test_rooms();
+	test_recordings();
 	const legacy_u8 garbage[] = {0xFF, 0, 1, 2};
 	test_strangers(NetBytes(garbage, garbage + sizeof(garbage)), false);
 	NetMessage future;
