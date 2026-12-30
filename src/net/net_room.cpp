@@ -66,8 +66,8 @@ std::vector<NetPlayer> net_points_ranking(const NetRoom &room)
 }
 
 NetRoomHost::NetRoomHost(legacy_u32 seed, const NetRoomTimes &phase_times)
-	: times(phase_times), dedicated(false), random(seed), last_update(0), phase_started(0),
-	  phase_length(0), changed(true)
+	: times(phase_times), dedicated(false), max_players(NET_MAX_PLAYERS), random(seed),
+	  last_update(0), phase_started(0), phase_length(0), changed(true)
 {
 	std::fill(bot_levels, bot_levels + NET_MAX_PLAYERS, current.game.bot_level);
 }
@@ -209,7 +209,10 @@ bool NetRoomHost::take_change()
 
 legacy_u8 NetRoomHost::join(const std::string &name)
 {
-	legacy_u8 slot = 0;
+	if (count_people() >= max_players) {
+		return NET_NO_SLOT;
+	}
+	legacy_u8 slot = current.players.size() < max_players ? 0U : NET_MAX_PLAYERS;
 	while (slot < NET_MAX_PLAYERS && current.player(slot) != NULL) {
 		++slot;
 	}
@@ -275,7 +278,8 @@ void NetRoomHost::change_bots()
 {
 	size_t people = count_people();
 	size_t bots_and_host = current.game.bots + 1U;
-	size_t wanted = people != 0 && bots_and_host > people ? bots_and_host - people : 0;
+	size_t cars = std::min<size_t>(bots_and_host, max_players);
+	size_t wanted = people != 0 && cars > people ? cars - people : 0;
 	size_t count = current.players.size() - people;
 	for (legacy_u8 slot = 1; slot < NET_MAX_PLAYERS && count > wanted; ++slot) {
 		if (is_bot(slot)) {

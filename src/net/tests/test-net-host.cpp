@@ -126,6 +126,40 @@ void test_empty_server()
 	CHECK(room.room().phase == NET_PHASE_WAITING && room.room().players.empty());
 }
 
+/* The limit counts the bots, which still give their places. */
+void test_max_players()
+{
+	const std::vector<NetFileKey> no_files;
+	NetRoomTimes times;
+	NetFileStore store(DOWNLOADS);
+	NetRoomHost room(1, times);
+	NetCarChoice car;
+	car.id = "COUN";
+	NET_STUNTS_GAME game = NET_STUNTS_GAME();
+	game.bots = NET_STUNTS_MAX_BOTS;
+	room.set_max_players(4U);
+	room.set_tracks(three_tracks());
+	room.set_game(game);
+	legacy_u32 now = 1000;
+	CHECK(room.join("Host") == 0);
+	room.choose(0, car, no_files, NET_VOTE_NONE);
+	room.update(now, &store);
+	room.update(now, &store);
+	CHECK(room.room().phase == NET_PHASE_VOTING && room.room().players.size() == 4U);
+	for (legacy_u32 index = 0; index < 3U; ++index) {
+		legacy_u8 slot = room.join("Guest");
+		CHECK(slot != NET_NO_SLOT && !room.is_bot(slot) && room.room().players.size() == 4U);
+	}
+	CHECK(room.join("Late") == NET_NO_SLOT);
+	/* With a lower limit nobody leaves, but the place of who leaves is lost. */
+	room.set_max_players(3U);
+	CHECK(room.room().players.size() == 4U);
+	room.leave(0);
+	CHECK(room.join("Late") == NET_NO_SLOT && room.room().players.size() == 3U);
+	room.set_max_players(NET_MAX_PLAYERS);
+	CHECK(room.join("Late") == 0);
+}
+
 void test_events()
 {
 	NetRace race;
@@ -306,10 +340,11 @@ void test_config()
 	CHECK(commands.run_file(CONFIG_FILE).empty() && commands.run_file(CONFIG_FILE).empty());
 	FILE *file = fopen(CONFIG_FILE, "w");
 	fputs("# comment\r\nROOM My room\r\nLAPS 7\nCONFIG RELOAD\nMAXSPEC 2\n", file);
+	fputs("MAXPLAYERS 3\nMAXPLAYERS 9\n", file);
 	fclose(file);
 	commands.run_file(CONFIG_FILE);
 	CHECK(server.room() == "My room" && server.view().game.laps == 7 &&
-		  server.spectator_limit() == 2);
+		  server.spectator_limit() == 2 && server.player_limit() == 3);
 	NET_STUNTS_REQUEST request;
 	CHECK(!commands.take_request(&request));
 	commands.run("quit");
@@ -323,6 +358,7 @@ void test_host_side()
 {
 	test_picked_tracks();
 	test_empty_server();
+	test_max_players();
 	test_events();
 	test_bans();
 	test_server();

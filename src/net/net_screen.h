@@ -40,8 +40,9 @@ bool screen_has_laps(legacy_u8 mode);
 bool screen_shortcut(ImGuiKey key);
 /* In the order of NET_STUNTS_LEVEL. */
 extern const legacy_char *const SCREEN_LEVELS[NET_STUNTS_LEVEL_COUNT];
-/* The options of the races of a room. Returns true if something changed. */
-bool screen_draw_game(NET_STUNTS_GAME *game);
+/* The options of the races of a room, and how many cars fit if there is a limit.
+ * Returns true if something changed. */
+bool screen_draw_game(NET_STUNTS_GAME *game, legacy_u8 *max_players);
 /* A line with a name and a text to edit. */
 void screen_draw_field(const legacy_char *label, std::string *value, size_t limit,
 					   ImGuiInputTextFlags flags = 0);

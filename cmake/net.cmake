@@ -19,7 +19,7 @@ endif()
 
 # The automatic updates look for the packages of this version or a later one in
 # the releases of a repository of GitHub. Without it, there are no updates.
-set(NETSTUNTS_VERSION 1.0.2)
+set(NETSTUNTS_VERSION 1.0.3)
 set(NETSTUNTS_REPOSITORY "" CACHE STRING "Owner and name of the repository with the releases")
 set(NETSTUNTS_UPDATE_TEST "" CACHE STRING "Address that replaces GitHub in a test of the updates")
 mark_as_advanced(NETSTUNTS_UPDATE_TEST)

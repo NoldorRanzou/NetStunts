@@ -53,6 +53,16 @@ class NetRoomHost
 	/* A dedicated server has no player of its own, and its bots only drive
 	 * against somebody. */
 	void set_dedicated();
+	/* The cars that fit, with the bots. Nobody leaves because of a lower limit,
+	 * but nobody else enters. */
+	void set_max_players(legacy_u8 count)
+	{
+		max_players = count;
+	}
+	legacy_u8 player_limit() const
+	{
+		return max_players;
+	}
 	void set_spectators(const std::vector<std::string> &names);
 	/* The next race is on this track, without a vote. Returns its title, or an
 	 * empty text if there is no such track. */
@@ -115,6 +125,7 @@ class NetRoomHost
 	NetFileKey picked;
 	std::string last_track;
 	bool dedicated;
+	legacy_u8 max_players;
 	std::vector<NetFileKey> car_files[NET_MAX_PLAYERS];
 	/* What each player chose, even if the room does not admit it now. */
 	NetCarChoice wanted_cars[NET_MAX_PLAYERS];

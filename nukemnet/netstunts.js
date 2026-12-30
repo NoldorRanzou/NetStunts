@@ -73,6 +73,7 @@ module.exports = function () {
                     description: 'Dedicated server: with sound, for streaming', value: ['-audio', '1'], ...onlyDedicated},
 
                 ...modeRules[mode],
+                maxplayers: number(20.5, 'MAXPLAYERS', 'Max Players', 2, 8, 'How many cars fit in the room, with the bots'),
                 bots: number(21, 'BOTS', 'Bots', 0, 7, 'Computer cars, which leave their place to the players who enter'),
                 botlevel: rule(21.5, 'Bot Level', 'How well the bots drive. The room can change it for each one', {type: 'choice',
                     value: c => ['-command', `BOTLEVEL ${c.value}`],

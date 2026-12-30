@@ -78,6 +78,7 @@ class NetCommands
 	void end_race(const Words &words);
 	void votes(const Words &words);
 	void max_ping(const Words &words);
+	void max_players(const Words &words);
 	void max_spectators(const Words &words);
 	void password(const Words &words);
 	void room(const Words &words);

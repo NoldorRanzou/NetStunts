@@ -23,7 +23,8 @@ happens in the room.
 PLAY ONLINE
 -----------
 Rooms            The public rooms. Choose one and press "Join that room".
-Create a room    Choose the game and the bots, and wait for the others.
+Create a room    Choose the game, the bots and the maximum of players, and
+                 wait for the others.
 Join by address  Write the address that a friend gave you, for example
                  203.0.113.9:27001
 Races            Your last races. Each one is a file in stunts\races.

@@ -479,9 +479,15 @@ void draw_game_popup(NetSession *session, legacy_f32 scale)
 	if (!ImGui::BeginPopup(GAME_POPUP)) {
 		return;
 	}
-	if (screen_draw_game(&screen_settings().game)) {
-		session->set_game(screen_settings().game);
-		net_settings_save(screen_settings());
+	/* Alone against the bots, there is nobody to leave out. */
+	NetSettings &settings = screen_settings();
+	bool local = session->options().local;
+	if (screen_draw_game(&settings.game, local ? NULL : &settings.max_players)) {
+		session->set_game(settings.game);
+		if (!local) {
+			session->set_max_players(settings.max_players);
+		}
+		net_settings_save(settings);
 	}
 	if (ImGui::Button("Done", ImVec2(-1.0F, 0.0F))) {
 		ImGui::CloseCurrentPopup();
@@ -518,6 +524,9 @@ NET_LOBBY_ACTION draw_buttons(NetSession *session, legacy_f32 scale)
 		if (ImGui::Button("Game...", size)) {
 			/* A command can have changed it. */
 			screen_settings().game = session->view().game;
+			if (!session->options().local) {
+				screen_settings().max_players = session->player_limit();
+			}
 			ImGui::OpenPopup(GAME_POPUP);
 		}
 		ImGui::EndDisabled();

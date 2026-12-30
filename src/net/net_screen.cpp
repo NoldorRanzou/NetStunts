@@ -176,7 +176,7 @@ bool screen_shortcut(ImGuiKey key)
 	return !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(key, false);
 }
 
-bool screen_draw_game(NET_STUNTS_GAME *game)
+bool screen_draw_game(NET_STUNTS_GAME *game, legacy_u8 *max_players)
 {
 	bool changed = false;
 	ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * FIELD_WIDTH);
@@ -203,6 +203,11 @@ bool screen_draw_game(NET_STUNTS_GAME *game)
 	if (ImGui::Combo("Cars", &cars, cars_name, NULL, NET_CARS_RULE_COUNT)) {
 		game->cars = static_cast<legacy_u8>(cars);
 		changed = true;
+	}
+	if (max_players != NULL) {
+		changed = draw_number("Maximum players", max_players, NET_STUNTS_MIN_PLAYERS,
+							  NET_MAX_PLAYERS) ||
+				  changed;
 	}
 	ImGui::PopItemWidth();
 	changed = draw_bots(game) || changed;

@@ -18,6 +18,8 @@ struct NetSettings {
 	std::string port;
 	std::string address;
 	NET_STUNTS_GAME game;
+	/* How many cars fit in the own rooms, with the bots. */
+	legacy_u8 max_players;
 	/* Where the public list of rooms is. Only the file can change it. */
 	std::string master;
 	/* Show the own rooms in that list. */

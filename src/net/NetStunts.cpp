@@ -78,7 +78,7 @@ NetRoomInfo room_info()
 	for (size_t index = 0; index < room.players.size(); ++index) {
 		++(room.players[index].bot ? info.bots : info.players);
 	}
-	info.max_players = NET_MAX_PLAYERS;
+	info.max_players = session.player_limit();
 	info.spectators = static_cast<legacy_u8>(room.spectators.size());
 	info.has_password = session.has_password();
 	info.playing = room.phase >= NET_PHASE_LOADING && room.phase <= NET_PHASE_RACING;
@@ -181,6 +181,10 @@ bool net_client_open(const NetOptions &options, const NET_STUNTS_GAME &game, std
 	}
 	client = new NetClient(DOWNLOAD_DIRECTORY);
 	client->session.set_game(game);
+	NetSettings settings = net_settings_load();
+	if (!options.local) {
+		client->session.set_max_players(settings.max_players);
+	}
 	if (!client->session.open(options, error)) {
 		net_stunts_stop();
 		return false;
@@ -191,7 +195,6 @@ bool net_client_open(const NetOptions &options, const NET_STUNTS_GAME &game, std
 		client->session.set_game(picking);
 		client->first_track = options.track;
 	}
-	NetSettings settings = net_settings_load();
 	client->session.set_recording(settings.record);
 	client->commands.in_list = settings.listed;
 	client->commands.open_port = settings.open_port;

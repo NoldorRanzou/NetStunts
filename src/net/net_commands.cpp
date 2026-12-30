@@ -37,6 +37,7 @@ const legacy_char CONFIG_START[] =
 	"#MODEVOTE OFF\n"
 	"#TRACKVOTE ON\n"
 	"#VOTES ON\n"
+	"#MAXPLAYERS 8\n"
 	"#MAXPING 400\n"
 	"#MAXSPEC 8\n"
 	"#LIST ON\n"
@@ -99,6 +100,7 @@ const NetCommands::Command NetCommands::COMMANDS[] = {
 	{"START", "", "Goes on without waiting for the others", &NetCommands::start},
 	{"ENDRACE", "", "Ends the race with the results so far", &NetCommands::end_race},
 	{"VOTES", "ON|OFF", "The players can vote with !help", &NetCommands::votes},
+	{"MAXPLAYERS", "2-8", "How many cars fit, with the bots", &NetCommands::max_players},
 	{"MAXPING", "ms|0", "Slower connections must leave. 0 = no limit", &NetCommands::max_ping},
 	{"MAXSPEC", "0-8", "How many people can watch", &NetCommands::max_spectators},
 	{"PASSWORD", "text|OFF", "Only those who know it can enter", &NetCommands::password},
@@ -279,7 +281,8 @@ void NetCommands::status(const Words &)
 	say("Track vote " + switch_text(game.host_picks == 0) + ", player votes " +
 		switch_text(votes_allowed) + ", public list " + switch_text(in_list) + ", UPnP " +
 		switch_text(open_port) + ", password " + switch_text(session->has_password()) +
-		", spectators " + number_text(static_cast<legacy_u32>(room.spectators.size())) + "/" +
+		", players up to " + number_text(session->player_limit()) + ", spectators " +
+		number_text(static_cast<legacy_u32>(room.spectators.size())) + "/" +
 		number_text(session->spectator_limit()));
 }
 
@@ -591,6 +594,15 @@ void NetCommands::max_ping(const Words &words)
 	} else if (read_number(words, MIN_PING_LIMIT, MAX_PING_LIMIT, &number)) {
 		session->set_max_ping(number);
 		say("Connections slower than " + number_text(number) + " ms must leave after 10 s.");
+	}
+}
+
+void NetCommands::max_players(const Words &words)
+{
+	legacy_u32 number;
+	if (read_number(words, NET_STUNTS_MIN_PLAYERS, NET_MAX_PLAYERS, &number)) {
+		session->set_max_players(static_cast<legacy_u8>(number));
+		say("Players: up to " + number_text(number) + ", with the bots. Nobody has to leave.");
 	}
 }
 

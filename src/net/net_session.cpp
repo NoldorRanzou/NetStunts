@@ -54,9 +54,10 @@ NetSession::NetSession(const std::string &download_directory)
 	  own_slot(NET_HOST_SLOT), received_at(0), files(download_directory), driving_rules(0),
 	  frame_rate(0), game(), own_vote(NET_VOTE_NONE), own_mode_vote(NET_VOTE_NONE),
 	  own_rematch(false), ready_race(0), finished_race(0), left_race(0), on_grid(false),
-	  race_start(0), own_progress(0), max_ping(0), max_spectators(NET_MAX_SPECTATORS), pings_at(0),
-	  laps(), keeps_races(false), recording_since(0), replay_next(0), replay_time(0),
-	  replay_updated_at(0), replay_speed(0), replay_paused(false)
+	  race_start(0), own_progress(0), max_ping(0), max_players(NET_MAX_PLAYERS),
+	  max_spectators(NET_MAX_SPECTATORS), pings_at(0), laps(), keeps_races(false),
+	  recording_since(0), replay_next(0), replay_time(0), replay_updated_at(0), replay_speed(0),
+	  replay_paused(false)
 {
 	server_address.host = ENET_HOST_ANY;
 	server_address.port = ENET_PORT_ANY;
@@ -94,6 +95,7 @@ bool NetSession::open_host(std::string *error)
 	host->maximumWaitingData = MAX_WAITING_DATA;
 	peers.assign(host->peerCount, PeerRecord());
 	rules.reset(new NetRoomHost(std::random_device()(), times));
+	rules->set_max_players(max_players);
 	rules->set_tracks(tracks);
 	rules->set_race_settings(driving_rules, frame_rate);
 	if (settings.dedicated) {
@@ -602,10 +604,19 @@ void NetSession::log_results(const NetRoom &before, const NetRoom &after)
 	}
 }
 
+void NetSession::set_max_players(legacy_u8 count)
+{
+	max_players = count;
+	if (rules.get() != NULL) {
+		rules->set_max_players(count);
+	}
+}
+
 std::string NetSession::status() const
 {
-	std::string count = number_text(static_cast<legacy_u32>(players().size())) + "/" +
-						number_text(NET_MAX_PLAYERS) + " players";
+	/* Only the host knows how many fit. */
+	std::string count = number_text(static_cast<legacy_u32>(players().size())) +
+						(rules.get() != NULL ? "/" + number_text(max_players) : "") + " players";
 	switch (current_state) {
 		case NET_SESSION_HOSTING:
 			if (settings.local) {

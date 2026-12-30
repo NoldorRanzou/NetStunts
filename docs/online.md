@@ -15,7 +15,9 @@ controller. The name and the other fields are kept in `online.cfg`, inside the
 game data. Leaving a room returns to this screen, and from there to the menu.
 
 The host decides who chooses the tracks: the players, with a vote, or the host,
-from the list of the room. A room can have a password.
+from the list of the room. A room can have a password, and a maximum of 2 to 8
+players. The bots count, but they leave their place to who enters. Others can still
+watch.
 
 **Y** writes to the room, there and during a race. Everybody reads it, and the
 console of the server too.
@@ -169,7 +171,7 @@ leaders, crashes and results. It also reads commands. `HELP` explains them all.
 | `MODE`, `LAPS`, `TIMELIMIT`, `COLLISIONS`, `BOTS`, `BOTLEVEL`, `CARS`, `MODEVOTE` | The game |
 | `TRACK`, `TRACKVOTE`, `START`, `ENDRACE` | The next race and the current one |
 | `VOTES` | The players can vote for some of these, with `!help` in the chat |
-| `MAXPING`, `MAXSPEC`, `PASSWORD`, `ROOM`, `LIST`, `UPNP` | The room |
+| `MAXPLAYERS`, `MAXPING`, `MAXSPEC`, `PASSWORD`, `ROOM`, `LIST`, `UPNP` | The room |
 | `SHOW`, `HIDE`, `SOUND`, `CAMERA` | The window, if it has one |
 | `UPDATES`, `CONFIG RELOAD`, `QUIT` | The program |
 

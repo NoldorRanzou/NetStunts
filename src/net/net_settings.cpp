@@ -19,6 +19,7 @@ const legacy_char UPDATES[] = "updates";
 const legacy_char SHOW_NAMES[] = "names";
 const legacy_char SHOW_MAP[] = "map";
 const legacy_char RECORD[] = "record";
+const legacy_char MAX_PLAYERS[] = "maxplayers";
 const legacy_char TABLE_KEY[] = "tablekey";
 const legacy_char TABLE_BUTTON[] = "tablebutton";
 const legacy_char USUAL_TABLE_KEY[] = "Tab";
@@ -49,14 +50,21 @@ const GameNumber GAME_NUMBERS[] = {
 };
 const size_t GAME_NUMBER_COUNT = sizeof(GAME_NUMBERS) / sizeof(GAME_NUMBERS[0]);
 
+/* Anything else leaves the number as it was. */
+void read_number(const std::string &value, legacy_u32 least, legacy_u32 most, legacy_u8 *number)
+{
+	legacy_u32 parsed;
+	if (std::istringstream(value) >> parsed && parsed >= least && parsed <= most) {
+		*number = static_cast<legacy_u8>(parsed);
+	}
+}
+
 void read_game_number(const std::string &key, const std::string &value, NET_STUNTS_GAME *game)
 {
 	for (size_t index = 0; index < GAME_NUMBER_COUNT; ++index) {
 		const GameNumber &number = GAME_NUMBERS[index];
-		legacy_u32 parsed;
-		if (key == number.key && std::istringstream(value) >> parsed && parsed >= number.least &&
-			parsed <= number.most) {
-			game->*number.field = static_cast<legacy_u8>(parsed);
+		if (key == number.key) {
+			read_number(value, number.least, number.most, &(game->*number.field));
 		}
 	}
 }
@@ -64,9 +72,9 @@ void read_game_number(const std::string &key, const std::string &value, NET_STUN
 } // namespace
 
 NetSettings::NetSettings()
-	: game(), master(USUAL_MASTER), listed(true), open_port(true), updates(true),
-	  names(true), map(true), table_key(USUAL_TABLE_KEY), table_button(USUAL_TABLE_BUTTON),
-	  record(true)
+	: game(), max_players(NET_MAX_PLAYERS), master(USUAL_MASTER), listed(true), open_port(true),
+	  updates(true), names(true), map(true), table_key(USUAL_TABLE_KEY),
+	  table_button(USUAL_TABLE_BUTTON), record(true)
 {
 	game.mode = NET_STUNTS_CLASSIC;
 	game.collisions = 1U;
@@ -117,6 +125,8 @@ NetSettings net_settings_load()
 			settings.table_button = value;
 		} else if (key == RECORD) {
 			settings.record = value != OFF;
+		} else if (key == MAX_PLAYERS) {
+			read_number(value, NET_STUNTS_MIN_PLAYERS, NET_MAX_PLAYERS, &settings.max_players);
 		} else {
 			read_game_number(key, value, &settings.game);
 		}
@@ -139,7 +149,8 @@ void net_settings_save(const NetSettings &settings)
 		 << SHOW_MAP << '=' << settings.map << '\n'
 		 << TABLE_KEY << '=' << settings.table_key << '\n'
 		 << TABLE_BUTTON << '=' << settings.table_button << '\n'
-		 << RECORD << '=' << settings.record << '\n';
+		 << RECORD << '=' << settings.record << '\n'
+		 << MAX_PLAYERS << '=' << static_cast<legacy_u32>(settings.max_players) << '\n';
 	for (size_t index = 0; index < GAME_NUMBER_COUNT; ++index) {
 		legacy_u32 value = settings.game.*GAME_NUMBERS[index].field;
 		file << GAME_NUMBERS[index].key << '=' << value << '\n';

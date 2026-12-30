@@ -37,6 +37,9 @@ NetBrowser browser;
 /* The button that closes a list or the keyboard does not leave the screen too. */
 bool popup_open;
 /* The room of the list that the player chose. */
+const legacy_f32 CLOSE_SPACING = 5.0F;
+const legacy_f32 CLOSE_PADDING = 3.0F;
+
 ENetAddress selected;
 /* Never saved: other people can read the file. */
 std::string password;
@@ -192,11 +195,15 @@ bool draw_rooms(legacy_f32 scale)
 bool draw_create(legacy_f32 scale)
 {
 	NetSettings &settings = screen_settings();
+	/* The longest screen: its lines go closer together to fit in the window. */
+	ImGui::PushStyleVarY(ImGuiStyleVar_ItemSpacing, CLOSE_SPACING * scale);
+	ImGui::PushStyleVarY(ImGuiStyleVar_FramePadding, CLOSE_PADDING * scale);
 	screen_draw_field("Name of the room", &settings.room, NET_MAX_TEXT_LENGTH);
 	draw_password("Password (optional)");
 	screen_draw_field("UDP port", &settings.port, NET_SETTINGS_PORT_LENGTH);
-	screen_draw_game(&settings.game);
+	screen_draw_game(&settings.game, &settings.max_players);
 	ImGui::Checkbox("Show it in the public list of rooms", &settings.listed);
+	ImGui::PopStyleVar(2);
 	ImVec2 size((ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) / 2.0F,
 				SCREEN_BUTTON_HEIGHT * scale);
 	bool create = ImGui::Button("Create the room", size);

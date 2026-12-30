@@ -217,6 +217,12 @@ class NetSession
 	{
 		max_spectators = count;
 	}
+	/* The cars of the own room, from NET_STUNTS_MIN_PLAYERS to NET_MAX_PLAYERS. */
+	void set_max_players(legacy_u8 count);
+	legacy_u8 player_limit() const
+	{
+		return max_players;
+	}
 	legacy_u8 spectator_limit() const
 	{
 		return max_spectators;
@@ -307,6 +313,7 @@ class NetSession
 	NetBans banned;
 	NetRaceEvents events;
 	legacy_u32 max_ping;
+	legacy_u8 max_players;
 	legacy_u8 max_spectators;
 	enet_uint32 pings_at;
 	std::vector<NetRequest> requests;
